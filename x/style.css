@@ -3,25 +3,32 @@
    xc-trend：趨勢的貼文頁；xc-story：新聞故事頁；xc-explore：Explore；xc-blocked：共用額度用完
    顏色：--xc-fg、--xc-bg 是 X 目前主題的前景、背景色（content.js 從 <body> 讀來），灰色是 X 自己的次要文字色 */
 
-/* ========== 共用額度用完：算額度的地方一起蓋掉 ========== */
+/* ========== 收起清單（Explore、新聞故事頁） ========== */
 /* 藏貼文清單一律用「高度 0 + 裁切」，不用 display: none：
    display: none 會讓每一格的高度變成 0，X 的虛擬清單以為畫面還沒填滿，就一直載入、畫新的貼文，頁面會卡住（2026-11-27 在故事頁遇到）。
    裁切時每一格還保有真實高度，X 不會去補；頁面也捲不下去，就不會再往下載入。裁切範圍外的貼文 IntersectionObserver 也看不到，不會被算進額度 */
-/* 首頁：為你推薦、X 策劃的主題時間軸。還沒認出分頁之前也先藏（整頁載入時預設的分頁通常是「為你推薦」，不讓貼文先閃一下）；
-   「追蹤中」和自己的列表照常顯示 */
-html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section > div:not(#xc-block),
-html.xc-trend.xc-blocked [data-testid="primaryColumn"] section > div:not(#xc-block),
 html.xc-explore-closed [data-testid="primaryColumn"] section,
 html.xc-explore-closed [data-xc-explore] > :not(:first-child):not(.xc-own),
 html.xc-story-closed [data-xc-story] > nav ~ :not(.xc-own),
-html.xc-story.xc-blocked [data-xc-story] > nav ~ :not(.xc-own),
 html.xc-story-capped [data-xc-story] > :not(:first-child):not(.xc-own) {
   height: 0 !important;
   min-height: 0 !important;
   overflow: clip !important;
   visibility: hidden !important;
 }
-/* 上方的「有新貼文」浮動提示（頭像＋箭頭）：封鎖時點了也沒東西看，一起藏起來 */
+/* ========== 共用額度：第 50 則以後不顯示（content.js 的 limitFeed） ========== */
+/* 清單在第一則「這一輪沒算過」的貼文那裡切掉（[data-xc-cut]），那一格（[data-xc-limit]）只顯示「這一輪看完了」 */
+[data-xc-limit] > :not(#xc-block) {
+  display: none !important;
+}
+/* 額度用完時，還沒被 content.js 判斷過的格子先不顯示（保留高度，不用 display: none），不讓沒算過的新貼文先閃一下。
+   首頁：為你推薦、X 策劃的主題時間軸，還沒認出分頁之前也一樣；「追蹤中」和自己的列表照常顯示 */
+html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not([data-xc-ok]):not([data-xc-limit]),
+html.xc-trend.xc-blocked [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not([data-xc-ok]):not([data-xc-limit]),
+html.xc-story.xc-blocked [data-xc-story] section [data-testid="cellInnerDiv"]:not([data-xc-ok]):not([data-xc-limit]) {
+  visibility: hidden !important;
+}
+/* 上方的「有新貼文」浮動提示（頭像＋箭頭）：額度用完時點了也看不到新貼文，一起藏起來 */
 html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
   display: none !important;
 }
@@ -29,7 +36,7 @@ html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-list) [data-testid="p
 #xc-news-block {
   padding: 64px 24px;
 }
-.xc-show-posts #xc-block {
+[data-xc-limit] #xc-block {
   padding: 40px 24px 56px;
 }
 #xc-block .xc-card,
@@ -206,14 +213,10 @@ html.xc-side-closed [data-testid="sidebarColumn"] section:has([data-testid="tren
 }
 
 /* ========== 新聞故事頁（content.js 的 renderStory） ========== */
-/* 還沒按「顯示貼文」、或共用額度用完：nav（熱門／最新）和貼文清單收起來 */
-/* 貼文清單本身在上面「共用額度用完」那一段一起裁掉；這個時段的新聞已經看完時，工具列以外（摘要、分頁、貼文）都換成封鎖畫面 */
-html.xc-story-closed [data-xc-story] > nav,
-html.xc-story.xc-blocked [data-xc-story] > nav {
+/* 還沒按「顯示貼文」：nav（熱門／最新）收起來，貼文清單在上面「收起清單」那一段一起裁掉；
+   這個時段的新聞已經看完時，工具列以外（摘要、分頁、貼文）都換成封鎖畫面 */
+html.xc-story-closed [data-xc-story] > nav {
   display: none !important;
-}
-.xc-show-posts.xc-has-block > button {
-  display: none;
 }
 
 /* 「顯示趨勢」「顯示貼文」按鈕 */

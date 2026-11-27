@@ -41,8 +41,8 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 
 ## X
 
-- Algorithmic posts share one budget: For You, pinned X topic timelines, posts under a trend and posts under a news story allow 50 posts per round in total, then all pause together for 2 hours and show when they open again. There is no way to unlock early
-- A post counts once at least half of it has been on screen for 1 second; the same post never counts twice, reposts count, promoted posts and Who to follow don't
+- Algorithmic posts share one budget: once 50 posts have loaded across For You, pinned X topic timelines, posts under a trend and posts under a news story, no new posts show for 2 hours (the loaded ones stay readable) and the end of the feed says when new posts return. There is no way to unlock early
+- A post counts as soon as it loads, however fast you scroll; the same post never counts twice, reposts count, promoted posts and Who to follow don't
 - The budget also starts over after 2 hours away from those feeds; a "12 / 50" counter shows while you're on them
 - Following, your pinned Lists, search, notifications, messages and post pages keep working during the pause; the pause screen links to the headlines
 - Explore opens with just the search box; trends sit behind "Show trending" and show as plain headlines (top 10 trends, no images or post counts). The sidebar's news and trends are collapsed the same way

@@ -57,11 +57,16 @@
 
 - 計算「看到」：IntersectionObserver（多個 threshold），至少 50% 在畫面裡、或是佔了半個畫面以上（很長的貼文）、停留 1 秒。
   每次掃描時新的 article 才 observe，已經不在頁面上的 unobserve。
+- **共用額度是「載入就算」**（2026-11-28 改）：原本「一半在畫面裡、停留 1 秒」才算，但快速往下滑時每一則都停不到 1 秒，
+  實測 44 則只算了 2 則。現在每次檢查時由上往下看清單，沒算過的貼文第一次出現在清單裡就算；額度用完後清單切在第一則
+  沒算過的貼文（`[data-xc-limit]`，那一格換成「這一輪看完了」，用紅線那套裁切），已經算過的照常顯示、往回捲也在。
+  額度用完時還沒判斷過的格子先 `visibility: hidden`（保留高度），整頁載入時沒算過的新貼文不會先閃一下。
+  已經到上限卻沒在冷卻（例如上限改小）時，立刻開始冷卻。
 - 「在哪裡」（currentSurface）：首頁為你推薦／主題／追蹤中／列表、趨勢貼文頁、新聞故事頁、Explore。
   共用額度算為你推薦、主題、趨勢貼文、故事頁（按了「顯示貼文」以後）。對話框開著時沿用開之前的網址，而且不算。
 - 額度狀態 `chrome.storage.local.xBudget`，所有分頁共用；`localStorage.doomntXLockedUntil` 讓整頁載入時一開始就蓋住（不閃）。
 - 新聞上限 `chrome.storage.local.xNews = { windowStart, ids }`；同一則在同一個時段只算一次；用完時 `localStorage.doomntXNewsFull`。
-- 封鎖：時間軸容器（`section > div`）**用「高度 0 + overflow: clip + visibility: hidden」藏，不能用 display: none**：
+- 收起清單（Explore、故事頁）：容器**用「高度 0 + overflow: clip + visibility: hidden」藏，不能用 display: none**：
   display: none 讓每一格高度變 0，X 的虛擬清單以為畫面沒填滿，一直載入、畫新貼文，頁面會卡住（故事頁凍結 45 秒）。
   裁切時格子還有真實高度，X 不會補；頁面捲不下去也不會再載入；裁切範圍外 IntersectionObserver 看不到，不會算進額度。
   `#xc-block` 加在 section 最後面（故事頁放在自己的「顯示貼文」那一格裡）。上面的「閱讀頭條」連結會在 sessionStorage 留標記，

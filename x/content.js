@@ -1,6 +1,6 @@
 // X（x.com）：
-// 1. 演算法貼文共用額度：「為你推薦」、X 策劃的主題時間軸、趨勢的貼文、新聞故事底下的貼文共用 BUDGET 則，
-//    用完後這些地方一起被蓋住 COOLDOWN_MS，沒有任何繞過方式。
+// 1. 演算法貼文共用額度：「為你推薦」、X 策劃的主題時間軸、趨勢的貼文、新聞故事底下的貼文合計載入 BUDGET 則後，
+//    COOLDOWN_MS 內這些地方不再顯示新的貼文（已經載入的照常顯示），沒有任何繞過方式。
 // 2. 「追蹤中」紅線：上次看過的貼文上方畫一條紅線，紅線以下藏起來，顯示「你已經看完了」。
 // 3. Explore：只留搜尋框，下面收在「顯示趨勢」後面；展開後趨勢只留標題、最多 TREND_HEADLINES 個。右側欄的新聞和趨勢也一樣收起來。
 // 4. 新聞故事：每 NEWS_WINDOW_MS 最多打開 NEWS_STORY_CAP 則；故事底下的貼文收在「顯示貼文」後面，看到的算進共用額度。
@@ -27,7 +27,7 @@
   const NEWS_STORY_CAP = 10; // 每個時段最多打開幾則新聞故事
   const NEWS_WINDOW_MS = 2 * 60 * 60 * 1000; // 時段長度：從打開第一則開始算
   const TREND_HEADLINES = 10; // Explore 展開後最多顯示幾個趨勢
-  const VISIBLE_RATIO = 0.5; // 貼文至少這個比例在畫面裡才算看到
+  const VISIBLE_RATIO = 0.5; // 「追蹤中」：貼文至少這個比例在畫面裡才算看過（紅線用；共用額度是載入就算）
   const DWELL_MS = 1000; // 而且要停留這麼久
   const SEEN_ID_CAP = 500; // 「追蹤中」最多記住幾則看過的貼文
   const COUNTED_ID_CAP = 300; // 額度最多記住幾則算過的貼文（跨輪不重複計算）
@@ -255,7 +255,8 @@
     return null;
   }
 
-  // ---------- 看到一則貼文：至少一半在畫面裡、停留 1 秒 ----------
+  // ---------- 「追蹤中」看到一則貼文：至少一半在畫面裡、停留 1 秒（紅線用） ----------
+  // 共用額度不用這個：額度是「載入」幾則就算幾則（見 limitFeed），快速滑過去也逃不掉
   // 很長的貼文（超過兩個畫面高）永遠到不了 50%，所以「佔了半個畫面以上」也算。
   // X 的時間軸是虛擬清單，捲動時貼文元素會被拿掉再放回來：
   //   新的 article 才 observe（observed 記著），每次掃描時把已經不在頁面上的 unobserve，不會越積越多。
@@ -284,23 +285,7 @@
     if (!el.isConnected || document.visibilityState !== "visible" || modalOpen()) return;
     const id = postId(el);
     if (!id) return;
-    const now = Date.now();
-    const surf = currentSurface();
-    if (BUDGET_SURFACES.has(surf) && (surf !== "story" || storyPostsShown)) countBudget(id, now);
-    else if (surf === "following") markFollowingSeen(id, now);
-    // 停留超過 1 秒後還一直在畫面裡的話不會再觸發，換一則再回來時才會重新計時（但 ID 只算一次）
-  }
-  function countBudget(id, now) {
-    if (!budget) return;
-    budget = normBudget(budget, now);
-    if (locked() || budget.ids.includes(id)) return;
-    budget.ids.push(id);
-    if (budget.ids.length > COUNTED_ID_CAP) budget.ids.splice(0, budget.ids.length - COUNTED_ID_CAP);
-    budget.count++;
-    budget.lastAt = now;
-    if (budget.count >= BUDGET) budget.lockedUntil = now + COOLDOWN_MS;
-    saveBudget();
-    update();
+    if (currentSurface() === "following") markFollowingSeen(id, Date.now());
   }
   function markFollowingSeen(id, now) {
     if (!following) return;
@@ -327,8 +312,64 @@
     }
   }
 
-  // ---------- 算額度的地方：計數器與封鎖畫面 ----------
-  // 計數器放在 <body> 上；封鎖畫面放在時間軸 section 的最後面（時間軸本身由 style.css 藏起來）
+  // ---------- 算額度的地方：載入就算、第 BUDGET 則以後不顯示 ----------
+  // 2026-11-28 改：原本是「一半在畫面裡、停留 1 秒」才算，但快速往下滑時每一則都停不到 1 秒，44 則只算了 2 則，額度等於沒用。
+  // 現在：動態「載入」的貼文就算看過（由上往下，每一則第一次出現在清單裡時算一次）。
+  //   - 這一輪算過的（以及之前幾輪算過的，ids 跨輪保留）照常顯示，往回捲也看得到。
+  //   - 額度用完後，清單在第一則「沒算過」的貼文那裡切掉（跟紅線一樣的裁切），那一格換成「這一輪看完了」；
+  //     不能一則一則藏：藏掉的格子高度變 0，X 會一直載入（見 style.css 的說明）。
+  //   - 推廣貼文、推薦追蹤等沒有 ID 的格子不算也不擋。
+  let limitId = null; // 目前切在哪一則（貼文 ID）
+  function limitFeed(section, counted) {
+    if (!counted || !section || !budget) {
+      limitId = null;
+      return null;
+    }
+    const now = Date.now();
+    const wasLocked = budget.lockedUntil;
+    budget = normBudget(budget, now);
+    let changed = wasLocked !== budget.lockedUntil;
+    // 已經到上限卻還沒開始冷卻（例如上限改小了）：從現在開始冷卻，不然會一直卡在「到了上限、但不會重新開始」
+    if (budget.count >= BUDGET && !budget.lockedUntil) {
+      budget.lockedUntil = now + COOLDOWN_MS;
+      changed = true;
+    }
+    const cells = [...section.querySelectorAll('[data-testid="cellInnerDiv"]')];
+    let cut = null;
+    for (const cell of cells) {
+      const art = cell.querySelector('article[data-testid="tweet"]');
+      const id = art && postId(art);
+      if (id && !budget.ids.includes(id)) {
+        if (locked() || budget.count >= BUDGET) {
+          cut = cell;
+          limitId = id;
+          break;
+        }
+        budget.ids.push(id);
+        if (budget.ids.length > COUNTED_ID_CAP) budget.ids.splice(0, budget.ids.length - COUNTED_ID_CAP);
+        budget.count++;
+        budget.lastAt = now;
+        if (budget.count >= BUDGET) budget.lockedUntil = now + COOLDOWN_MS;
+        changed = true;
+      }
+      // 已經判斷過、可以顯示的格子（額度用完時，還沒判斷的格子先不顯示，見 style.css）
+      const ok = id || "-";
+      if (cell.getAttribute("data-xc-ok") !== ok) cell.setAttribute("data-xc-ok", ok);
+    }
+    if (!cut) limitId = null;
+    for (const cell of cells) {
+      if (cell !== cut && cell.hasAttribute("data-xc-limit")) cell.removeAttribute("data-xc-limit");
+    }
+    if (cut) {
+      if (!cut.hasAttribute("data-xc-limit")) cut.setAttribute("data-xc-limit", "");
+      if (cut.hasAttribute("data-xc-ok")) cut.removeAttribute("data-xc-ok");
+      wantCut(cut.parentElement, cut);
+    }
+    if (changed) saveBudget();
+    return cut;
+  }
+
+  // 計數器放在 <body> 上；「這一輪看完了」放在被切掉的那一格裡
   let counter = null;
   let block = null;
   function timeText(ms) {
@@ -340,6 +381,7 @@
   }
   function renderBudget(section, surf) {
     const counted = BUDGET_SURFACES.has(surf) && (surf !== "story" || storyPostsShown);
+    const cut = limitFeed(section, counted);
     const isLocked = locked();
     // 計數器：首頁在上方分頁列的右端（「+」按鈕左邊）；其他頁面的分頁列排滿了，放在中間那欄的下方正中間
     const showCounter = counted && !!budget && !isLocked && !!document.body;
@@ -378,9 +420,7 @@
         if (counter.style.top !== top) counter.style.top = top;
       }
     }
-    // 封鎖畫面：故事頁放在「顯示貼文」的位置（renderStory），其他地方放在時間軸 section 最後面
-    // 故事頁不管有沒有按「顯示貼文」，額度用完時那一區都直接換成封鎖畫面
-    const where = !isLocked ? null : surf === "story" ? storyBox : counted ? section : null;
+    const where = cut;
     if (where) {
       if (!block) {
         block = document.createElement("div");
@@ -609,9 +649,9 @@
 
   // ---------- 新聞故事頁 ----------
   // 打開一則用掉 NEWS_STORY_CAP 的 1 則（同一個時段重複打開不扣）；用完時整頁（工具列以外）換成封鎖畫面。
-  // 還有額度時：摘要照常顯示，nav（熱門／最新）和貼文收在「顯示貼文」後面；按了以後看到的貼文算進共用額度。
+  // 還有額度時：摘要照常顯示，nav（熱門／最新）和貼文收在「顯示貼文」後面；按了以後載入的貼文算進共用額度。
   // 「Grok 可能出錯」的說明 X 自己已經放在摘要下面了，不另外加。
-  let storyBox = null; // 「顯示貼文」按鈕／封鎖畫面放的位置（故事容器裡自己的一格）
+  let storyBox = null; // 「顯示貼文」按鈕（故事容器裡自己的一格）
   let storyPostsShown = false;
   let storyShownFor = null;
   let newsBlock = null;
@@ -650,14 +690,12 @@
       return;
     }
     if (newsBlock && newsBlock.parentElement) newsBlock.remove();
-    if (storyPostsShown && !locked()) {
+    if (storyPostsShown) {
       if (storyBox && storyBox.parentElement) storyBox.remove();
       return;
     }
-    // 還沒按「顯示貼文」，或額度用完（renderBudget 會把封鎖畫面放進 storyBox）
     if (!storyBox) storyBox = ownButton("xc-show-posts", () => (storyPostsShown = true));
     setText(storyBox.firstChild, t("xShowPosts"));
-    setClass(storyBox, "xc-has-block", locked());
     if (storyBox.parentElement !== box) box.appendChild(storyBox);
   }
 
