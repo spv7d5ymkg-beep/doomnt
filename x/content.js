@@ -533,8 +533,94 @@
   // ---------- 在切掉的那一格畫出這一輪看過、但現在不在清單上的貼文 ----------
   let readBox = null;
   let readSig = "";
+  // 這一輪算過的貼文 ID（依順序）：ids 是跨輪保留的，最後 count 個就是這一輪的
+  function roundIds() {
+    return budget && budget.count > 0 ? budget.ids.slice(-budget.count) : [];
+  }
+  // 補齊：這一輪算過、但沒有副本的貼文（例如這個功能做好之前算的），請背景程式（background.js）用 ID 向 X 的嵌入服務查回內容
+  const backfillFailed = new Set();
+  let backfilling = false;
+  async function backfill(ids) {
+    if (backfilling || dead) return;
+    backfilling = true;
+    try {
+      for (const id of ids) {
+        if (readPosts.some((p) => p.id === id) || backfillFailed.has(id)) continue;
+        const res = await new Promise((resolve) => {
+          try {
+            chrome.runtime.sendMessage({ type: "xTweet", id }, (r) => resolve(chrome.runtime.lastError ? null : r));
+          } catch {
+            resolve(null);
+          }
+        });
+        const post = res && res.ok && res.tweet ? postFromApi(id, res.tweet) : null;
+        if (post) {
+          readPosts.push(post);
+          saveReadSoon();
+          update();
+        } else backfillFailed.add(id);
+      }
+    } finally {
+      backfilling = false;
+    }
+  }
+  // 嵌入服務的格式 → 副本的格式（同 copyPost）
+  function decode(html) {
+    return new DOMParser().parseFromString(html || "", "text/html").documentElement.textContent;
+  }
+  function apiText(j) {
+    const chars = Array.from(j.text || "");
+    const r = j.display_text_range || [0, chars.length];
+    return decode(chars.slice(r[0], r[1]).join(""));
+  }
+  function apiMedia(j) {
+    const media = j.mediaDetails || [];
+    return {
+      photos: media.filter((m) => m.type === "photo").map((m) => m.media_url_https).filter(Boolean).slice(0, 4),
+      video: (media.find((m) => m.type !== "photo") || {}).media_url_https || "",
+    };
+  }
+  function postFromApi(id, j) {
+    const u = j.user || {};
+    const m = apiMedia(j);
+    const post = {
+      id,
+      handle: u.screen_name || "",
+      name: u.name || u.screen_name || "",
+      avatar: u.profile_image_url_https || "",
+      time: j.created_at ? new Date(j.created_at).toISOString() : "",
+      social: "",
+      text: apiText(j),
+      photos: m.photos.length ? m.photos : m.video ? [m.video] : [],
+      video: m.video,
+    };
+    const bv = j.card && j.card.binding_values;
+    if (bv) {
+      const v = (k) => bv[k] && (bv[k].string_value || (bv[k].image_value && bv[k].image_value.url));
+      post.card = { img: v("thumbnail_image_large") || v("summary_photo_image_large") || "", href: j.card.url || "", title: v("title") || "" };
+    }
+    const q = j.quoted_tweet;
+    if (q) {
+      const qm = apiMedia(q);
+      post.quote = {
+        name: (q.user && q.user.name) || "",
+        handle: (q.user && q.user.screen_name) || "",
+        text: apiText(q),
+        photo: qm.photos[0] || qm.video || "",
+      };
+    }
+    return post;
+  }
   function renderRead(cut) {
-    const posts = cut ? readPosts.filter((p) => !liveIds.has(p.id)) : [];
+    // 依這一輪原本的順序；這一頁清單裡出現過的不重複畫
+    const order = roundIds();
+    if (cut) {
+      const missing = order.filter((id) => !readPosts.some((p) => p.id === id) && !backfillFailed.has(id));
+      if (missing.length) backfill(missing);
+    }
+    const byId = new Map(readPosts.map((p) => [p.id, p]));
+    const ordered = order.length ? order.map((id) => byId.get(id)).filter(Boolean) : readPosts;
+    const posts = cut ? ordered.filter((p) => !liveIds.has(p.id)) : [];
     if (!posts.length) {
       if (readBox && readBox.parentElement) readBox.remove();
       readSig = "";

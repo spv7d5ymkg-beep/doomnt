@@ -72,6 +72,11 @@
   引用的貼文 `div[role="link"]`、`socialContext`；都排除引用的貼文裡面的）。截斷的那一格先畫副本卡片（`.xc-read`），
   這一頁清單裡出現過的不重複畫。文字用 **textContent**：X 的 @提及包在區塊元素裡，innerText 會在前後斷行。
   長貼文存到的是 X 已經截短的版本（「顯示更多」之前），點卡片打開原文。新的一輪算第 1 則時清掉。
+  沒有副本的（例如這個功能之前算的、只有 ID）：由 `background.js` 用 ID 向 X 的嵌入服務
+  `cdn.syndication.twimg.com/tweet-result?id=…&token=…` 查回內容補上（只送 ID）。從 X 的頁面直接 fetch 會被 X 的
+  CSP 擋（Failed to fetch），所以要由背景程式查（manifest 的 host_permissions）。2026-11-28 實測 49 則全部補回來。
+  回傳欄位：`user.{name,screen_name,profile_image_url_https}`、`created_at`、`text` + `display_text_range`（HTML 跳脫，
+  要解碼）、`mediaDetails[].{type,media_url_https}`、`quoted_tweet`、`card.binding_values`。
 - 「在哪裡」（currentSurface）：首頁為你推薦／主題／追蹤中／列表、趨勢貼文頁、新聞故事頁、Explore。
   共用額度算為你推薦、主題、趨勢貼文、故事頁（按了「顯示貼文」以後）。對話框開著時沿用開之前的網址，而且不算。
 - 額度狀態 `chrome.storage.local.xBudget`，所有分頁共用；`localStorage.doomntXLockedUntil` 讓整頁載入時一開始就蓋住（不閃）。
