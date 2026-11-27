@@ -14,7 +14,9 @@
       ? "instagram"
       : /(^|\.)4chan(nel)?\.org$/.test(host)
         ? "fourchan"
-        : null;
+        : /(^|\.)(x|twitter)\.com$/.test(host)
+          ? "x"
+          : null;
   if (!site) return;
 
   const FLUSH_MS = 5000;

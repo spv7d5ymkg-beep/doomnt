@@ -1,0 +1,87 @@
+/* X（x.com）：class 由 x/content.js 加在 <html> 上
+   xc-home：在 /home；xc-tab-foryou／xc-tab-following／xc-tab-other：目前選的分頁；xc-blocked：「為你推薦」額度用完
+   顏色：--xc-fg、--xc-bg 是 X 目前主題的前景、背景色（content.js 從 <body> 讀來），灰色是 X 自己的次要文字色 */
+
+/* ========== 「為你推薦」額度用完：整條時間軸蓋掉 ========== */
+/* 還沒認出分頁之前也先藏（整頁載入時預設的分頁通常是「為你推薦」，不讓貼文先閃一下）；
+   「追蹤中」和釘選的列表照常顯示 */
+html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-other) [data-testid="primaryColumn"] section > div:not(#xc-block) {
+  display: none !important;
+}
+/* 上方的「有新貼文」浮動提示（頭像＋箭頭）：封鎖時點了也沒東西看，一起藏起來 */
+html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-other) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
+  display: none !important;
+}
+#xc-block {
+  padding: 64px 24px;
+}
+#xc-block .xc-card,
+.xc-caughtup {
+  max-width: 400px;
+  margin: 0 auto;
+  text-align: center;
+}
+#xc-block .xc-title,
+.xc-caughtup .xc-title {
+  font: 700 20px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  color: var(--xc-fg, #0f1419);
+}
+#xc-block .xc-desc,
+.xc-caughtup .xc-desc {
+  margin-top: 8px;
+  font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  color: rgb(113, 118, 123);
+}
+
+/* 計數器：「12 / 30」，上方分頁列的右端（left、top 由 content.js 設定） */
+#xc-counter {
+  position: fixed;
+  z-index: 10;
+  display: none;
+  padding: 4px 10px;
+  border: 1px solid rgba(113, 118, 123, 0.4);
+  border-radius: 999px;
+  background: var(--xc-bg, #fff);
+  color: rgb(113, 118, 123);
+  font: 500 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#xc-counter.xc-show {
+  display: block;
+}
+
+/* ========== 「追蹤中」：紅線與「你已經看完了」 ========== */
+/* 紅線：畫在第一則上次看過的貼文上方 */
+[data-xc-line]::before {
+  content: "";
+  display: block;
+  height: 2px;
+  background: #f4212e;
+}
+/* 紅線以下：那一格的貼文換成訊息；容器高度裁到這一格為止（後面的貼文都被切掉） */
+[data-xc-line].xc-cut > :not(.xc-caughtup) {
+  display: none !important;
+}
+.xc-caughtup {
+  padding: 40px 24px 56px;
+  cursor: default;
+}
+.xc-caughtup button {
+  margin-top: 20px;
+  padding: 8px 16px;
+  border: 1px solid rgba(113, 118, 123, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xc-fg, #0f1419);
+  font: 700 14px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  cursor: pointer;
+}
+.xc-caughtup button:hover {
+  background: rgba(113, 118, 123, 0.12);
+}
+[data-xc-cut] {
+  min-height: 0 !important;
+  height: var(--xc-cut) !important;
+  overflow: hidden !important;
+}

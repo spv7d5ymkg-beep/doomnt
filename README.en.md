@@ -39,15 +39,24 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - Popular threads on the home page always show SFW content only, with the toggle removed
 - Click the Doomn't icon in the toolbar to turn the 4chan filter on or off (on by default)
 
+## X
+
+- For You allows 30 posts per round, then pauses for 2 hours: the whole timeline is covered and shows when it opens again. There is no way to unlock it early
+- A post counts once at least half of it has been on screen for 1 second; the same post never counts twice, reposts count, promoted posts and Who to follow don't
+- The budget also starts over after 2 hours without For You; a "12 / 30" counter sits in the tab bar
+- Following, search, notifications, messages and post pages keep working during the pause
+- Following gets a red line where last visit's posts start; everything below it is hidden behind "You're caught up" (with a button to show them anyway). There is no line on your first visit
+- Click the Doomn't icon in the toolbar to see this round's count and when For You opens again (read-only, it can't be turned off)
+
 ## Usage stats
 
-- Click the Doomn't icon in the toolbar: the top shows how long you spent on YouTube, Instagram and 4chan today, how many times you opened each, whether that is more or less than yesterday, and a bar chart of the last 7 days
+- Click the Doomn't icon in the toolbar: the top shows how long you spent on YouTube, Instagram, 4chan and X today, how many times you opened each, whether that is more or less than yesterday, and a bar chart of the last 7 days
 - Time only counts while the tab is in front and the window is focused; coming back after more than 30 seconds counts as a new open
 - The data stays on your computer, is never sent anywhere, and only the last 8 days are kept
 
 ## Greyscale
 
-- Click the Doomn't icon in the toolbar and expand YouTube, Instagram or 4chan under Settings to turn on Greyscale for that site: the whole site turns black and white, including videos and images (off by default)
+- Click the Doomn't icon in the toolbar and expand YouTube, Instagram, 4chan or X under Settings to turn on Greyscale for that site: the whole site turns black and white, including videos and images (off by default)
 
 ## Self-check
 

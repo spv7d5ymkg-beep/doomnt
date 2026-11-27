@@ -14,7 +14,9 @@
       ? "instagram"
       : /(^|\.)4chan(nel)?\.org$/.test(host)
         ? "fourchan"
-        : null;
+        : /(^|\.)(x|twitter)\.com$/.test(host)
+          ? "x"
+          : null;
   if (!site) return;
 
   const SETTLE_MS = 7000; // 換頁後等這麼久才檢查
@@ -116,6 +118,29 @@
         fcPopular: !home ? null : !!document.querySelector("#popular-threads"),
         // 看板頁：上方的看板列有找到
         fcNav: !board ? null : !!document.querySelector("#boardNavDesktop, .boardList"),
+      };
+    },
+
+    x() {
+      if (location.pathname !== "/home") return {};
+      const col = document.querySelector('[data-testid="primaryColumn"]');
+      const list = col && [...col.querySelectorAll('[role="tablist"]')].find((l) => l.querySelector('[role="tab"]'));
+      const tabs = list ? q('[role="tab"]', list) : [];
+      // 額度用完時「為你推薦」的時間軸本來就藏著
+      const blockedNow =
+        root.classList.contains("xc-blocked") &&
+        !root.classList.contains("xc-tab-following") &&
+        !root.classList.contains("xc-tab-other");
+      const articles = col ? q('section [data-testid="cellInnerDiv"] article[data-testid="tweet"]', col) : [];
+      const hasId = (a) =>
+        q("time", a).some((tm) => !tm.closest('div[role="link"]') && /\/status\/\d+/.test(tm.closest("a")?.getAttribute("href") || ""));
+      return {
+        // 分頁列：至少兩個分頁、有一個是選取的（x/content.js 靠這個分辨為你推薦／追蹤中）
+        xTabs: tabs.length >= 2 && tabs.some((el) => el.getAttribute("aria-selected") === "true"),
+        // 時間軸有貼文
+        xTimeline: blockedNow ? null : articles.length > 0,
+        // 貼文讀得到自己的 ID（計數和紅線都靠它）；多數貼文讀不到才算失敗（推廣貼文本來就沒有）
+        xPostId: articles.length < 3 ? null : articles.filter(hasId).length >= articles.length / 2,
       };
     },
   };

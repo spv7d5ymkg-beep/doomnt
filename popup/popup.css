@@ -301,3 +301,16 @@ select:focus-visible {
   padding-left: 18px;
   color: var(--accent);
 }
+
+/* X「為你推薦」額度：只顯示狀態，不是開關 */
+.row.static {
+  cursor: default;
+}
+.budget-value {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.budget-value.locked {
+  color: var(--accent);
+}

@@ -17,6 +17,7 @@ for (const [id, key, def] of [
   ["grayYoutube", "grayYoutube", false],
   ["grayInstagram", "grayInstagram", false],
   ["grayFourchan", "grayFourchan", false],
+  ["grayX", "grayX", false],
 ]) {
   const el = document.getElementById(id);
   chrome.storage.local.get({ [key]: def }, (r) => {
@@ -41,6 +42,7 @@ const SITES = [
   ["youtube", "YouTube"],
   ["instagram", "Instagram"],
   ["fourchan", "4chan"],
+  ["x", "X"],
 ];
 let usageDays = {};
 const dayKey = (d) => {
@@ -175,6 +177,44 @@ chrome.storage.onChanged.addListener((changes, area) => {
   renderHealth();
 });
 doomntI18n.onChange(renderHealth);
+
+// ---------- X「為你推薦」額度（資料由 x/content.js 記錄）：只顯示，不能在這裡關掉或重設 ----------
+// 規則和 x/content.js 一樣：冷卻結束、或是 2 小時沒看，就是新的一輪
+const X_BUDGET = 30;
+const X_IDLE_RESET_MS = 2 * 60 * 60 * 1000;
+let xBudget = null;
+function renderXBudget() {
+  const t = doomntI18n.t;
+  const now = Date.now();
+  let b = xBudget || {};
+  if (b.lockedUntil ? now >= b.lockedUntil : b.lastAt && now - b.lastAt > X_IDLE_RESET_MS) b = {};
+  const value = document.getElementById("xBudget");
+  const desc = document.getElementById("xBudgetDesc");
+  if (b.lockedUntil) {
+    const time = new Date(b.lockedUntil).toLocaleTimeString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    value.textContent = t("xCounter", { n: X_BUDGET, max: X_BUDGET });
+    value.className = "budget-value locked";
+    desc.textContent = t("xBudgetLocked", { time });
+  } else {
+    value.textContent = t("xCounter", { n: b.count || 0, max: X_BUDGET });
+    value.className = "budget-value";
+    desc.textContent = t("xBudgetDesc", { max: X_BUDGET });
+  }
+}
+chrome.storage.local.get({ xBudget: null }, (r) => {
+  xBudget = r.xBudget;
+  renderXBudget();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.xBudget) return;
+  xBudget = changes.xBudget.newValue;
+  renderXBudget();
+});
+doomntI18n.onChange(renderXBudget);
 
 applyLang(doomntI18n.lang);
 doomntI18n.onChange(applyLang);

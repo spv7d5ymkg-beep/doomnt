@@ -10,7 +10,9 @@
       ? "grayInstagram"
       : /(^|\.)4chan(nel)?\.org$/.test(host)
         ? "grayFourchan"
-        : null;
+        : /(^|\.)(x|twitter)\.com$/.test(host)
+          ? "grayX"
+          : null;
   if (!key) return;
   const LOCAL_KEY = "doomntGray";
   function apply(on) {
