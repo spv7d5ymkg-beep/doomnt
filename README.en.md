@@ -47,7 +47,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - Following, search, notifications, messages and post pages keep working during the pause
 - Following gets a red line where last visit's posts start; everything below it is hidden behind "You're caught up" (with a button to show them anyway). There is no line on your first visit
 - Click the Doomn't icon in the toolbar to see this round's count and when For You opens again (read-only, it can't be turned off)
-- Look switches (off by default): Classic Twitter blue brings back the old Twitter blue for buttons and links and the Helvetica font; Twemoji shows emoji with Twitter's open-source Twemoji designs (the font ships with the extension, nothing is loaded from other sites)
+- Look switches (off by default): Classic Twitter theme brings back the old Dim night mode (navy background, Twitter blue, blue Tweet button) and the Helvetica font; Twemoji shows emoji with Twitter's open-source Twemoji designs (the font ships with the extension, nothing is loaded from other sites)
 
 ## Usage stats
 

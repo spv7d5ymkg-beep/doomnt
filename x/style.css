@@ -80,10 +80,12 @@ html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-other) [data-testid="
 .xc-caughtup button:hover {
   background: rgba(113, 118, 123, 0.12);
 }
+/* overflow: clip 而不是 hidden：hidden 會讓容器變成可以捲動的區域，scrollIntoView（X 的鍵盤導覽 j/k、捲動還原）
+   會捲動容器裡面，紅線以下的貼文就被捲進來了；clip 只切掉、不能捲 */
 [data-xc-cut] {
   min-height: 0 !important;
   height: var(--xc-cut) !important;
-  overflow: hidden !important;
+  overflow: clip !important;
 }
 
 /* ========== 外觀（彈出視窗的開關，content.js 加上 html.xc-classic／html.xc-twemoji） ========== */
@@ -111,4 +113,27 @@ html.xc-classic body * {
 html.xc-classic.xc-twemoji body,
 html.xc-classic.xc-twemoji body * {
   font-family: "Doomnt Twemoji", "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+}
+/* 舊 Twitter 主題：左側和發文框的「發文」按鈕是藍底白字（X 純黑模式是白底黑字）。
+   其他顏色由 content.js 換成舊 Twitter 的深藍 Dim 配色 */
+html.xc-classic [data-testid="SideNav_NewTweet_Button"],
+html.xc-classic [data-testid="tweetButtonInline"],
+html.xc-classic [data-testid="tweetButton"] {
+  background-color: rgb(29, 161, 242) !important;
+  border-color: rgb(29, 161, 242) !important;
+}
+html.xc-classic [data-testid="SideNav_NewTweet_Button"] *,
+html.xc-classic [data-testid="tweetButtonInline"] *,
+html.xc-classic [data-testid="tweetButton"] * {
+  color: rgb(255, 255, 255) !important;
+}
+/* Doomn't 自己的計數器、封鎖畫面、「你已經看完了」：次要文字和外框也換成舊 Twitter Dim 的灰藍 */
+html.xc-classic #xc-block .xc-desc,
+html.xc-classic .xc-caughtup .xc-desc,
+html.xc-classic #xc-counter {
+  color: rgb(136, 153, 166);
+}
+html.xc-classic #xc-counter,
+html.xc-classic .xc-caughtup button {
+  border-color: rgb(56, 68, 77);
 }

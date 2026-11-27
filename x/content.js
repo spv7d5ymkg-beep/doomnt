@@ -381,16 +381,46 @@
     }
   }
 
-  // ---------- 外觀：舊 Twitter 藍、舊字型、Twemoji（彈出視窗的開關，預設都關閉） ----------
-  // xClassic：強調色換回舊 Twitter 藍 #1DA1F2、字型換回 Helvetica Neue；xTwemoji：表情符號改用 Twemoji 字型（fonts/）。
+  // ---------- 外觀：舊 Twitter 主題（深藍 Dim）、舊字型、Twemoji（彈出視窗的開關，預設都關閉） ----------
+  // xClassic：配色換回舊 Twitter 的深藍 Dim、字型換回 Helvetica Neue；xTwemoji：表情符號改用 Twemoji 字型（fonts/）。
   // 字型和表情符號只靠 CSS（style.css 的 html.xc-classic／html.xc-twemoji）。
-  // 顏色：X 的藍色 rgb(29, 155, 240) 大多寫在它自己的樣式表裡（一個顏色一條 class 規則，例如 .r-1cvl2hr { color: … }），
-  //   所以把含這個顏色的規則複製一份、換成 Twitter 藍，加上 html.xc-classic 前綴放進自己的 <style>；
-  //   貼文裡的連結、@提及、「顯示更多」等則是直接寫在元素的 style 上，掃到就改。
-  //   只換藍色：X 的其他強調色選項（黃、粉紅、紫、橘、綠）和按讚的粉紅、轉推的綠是同一組顏色，換了會改到它們。
+  // 顏色：整套換成舊 Twitter 的深藍 Dim 配色（背景 #15202B、分隔線 #38444D、次要文字 #8899A6、強調色 #1DA1F2）。
+  //   X 的顏色大多寫在它自己的樣式表裡（一個顏色一條 class 規則，例如 .r-1cvl2hr { color: … }），
+  //   所以把含這些顏色的規則複製一份、換成對應的顏色，加上 html.xc-classic 前綴放進自己的 <style>；
+  //   <body> 的背景、貼文裡的連結等則是直接寫在元素的 style 上，掃到就改（關掉時改回原本的值）。
+  //   背景、文字的對應表是 X「純黑」模式的顏色（2026-11 量的）；X 的「Dim」本來就是舊 Twitter 的深藍，
+  //   「預設」白底模式不換背景（顏色對不上），只換藍色。
+  //   強調色只換藍色：X 的其他強調色選項（黃、粉紅、紫、橘、綠）和按讚的粉紅、轉推的綠是同一組顏色，換了會改到它們。
   const LOCAL_LOOK = "doomntXLook";
-  const X_BLUE_RE = /rgba?\(\s*29,\s*155,\s*240(\s*,\s*[\d.]+)?\s*\)/g;
-  const toTwitterBlue = (v) => v.replace(X_BLUE_RE, (m, a) => (a ? "rgba(29, 161, 242" + a + ")" : "rgb(29, 161, 242)"));
+  const RGB_RE = /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(\s*,\s*[\d.]+)?\s*\)/g;
+  const TEXT_PROPS = /^(color|fill|stroke|caret-color|-webkit-text-fill-color|text-decoration-color)$/;
+  // X 純黑模式的顏色 → 舊 Twitter Dim；text: false 表示文字顏色不換（黑色字只出現在白色按鈕上）
+  const PALETTE = {
+    "29,155,240": { to: "29, 161, 242", all: true }, // 強調色（各種模式都換）
+    "0,0,0": { to: "21, 32, 43", text: false }, // 背景
+    "22,24,28": { to: "25, 39, 52" }, // 次一層的背景（捲軸軌道等）
+    "32,35,39": { to: "37, 51, 65" }, // 搜尋框
+    "47,51,54": { to: "56, 68, 77" }, // 分隔線
+    "51,54,57": { to: "56, 68, 77" },
+    "62,65,68": { to: "61, 84, 102" }, // 捲軸
+    "89,93,98": { to: "91, 112, 131" }, // 停用的文字
+    "113,118,123": { to: "136, 153, 166" }, // 次要文字、圖示
+    "231,233,234": { to: "255, 255, 255" }, // 主要文字
+  };
+  // 目前是不是深色模式（純黑或 Dim）：白底模式只換強調色
+  function darkMode() {
+    const bg = document.body && document.body.style.backgroundColor;
+    return !bg || /^rgb\((0, 0, 0|21, 32, 43)\)$/.test(bg);
+  }
+  function mapColors(prop, v, dark) {
+    const text = TEXT_PROPS.test(prop);
+    return v.replace(RGB_RE, (m, r, g, b, a) => {
+      const e = PALETTE[r + "," + g + "," + b];
+      if (!e || (!e.all && !dark) || (text && e.text === false)) return m;
+      if (a && parseFloat(a.replace(",", "")) === 0) return m; // 完全透明的不用換
+      return a ? "rgba(" + e.to + a + ")" : "rgb(" + e.to + ")";
+    });
+  }
   let look = { classic: false, twemoji: false };
   function setLook(next) {
     look = next;
@@ -434,12 +464,13 @@
   const sheetSize = new WeakMap();
   const doneSelectors = new Set();
   function recolorSheets() {
-    if (!document.head) return;
+    if (!document.head || !document.body) return;
     if (!blueSheet) {
       blueSheet = document.createElement("style");
       blueSheet.id = "xc-classic-colors";
     }
     if (!blueSheet.isConnected) document.head.appendChild(blueSheet);
+    const dark = darkMode();
     const before = blueRules.length;
     for (const sheet of document.styleSheets) {
       if (sheet.ownerNode === blueSheet) continue;
@@ -454,11 +485,12 @@
       for (const r of rules) {
         if (!(r instanceof CSSStyleRule) || doneSelectors.has(r.selectorText)) continue;
         doneSelectors.add(r.selectorText);
-        if (!r.style.cssText.match(X_BLUE_RE)) continue;
+        if (!r.style.cssText.includes("rgb")) continue;
         let decl = "";
         for (const prop of r.style) {
           const v = r.style.getPropertyValue(prop);
-          if (v.match(X_BLUE_RE)) decl += prop + ":" + toTwitterBlue(v) + " !important;";
+          const nv = mapColors(prop, v, dark);
+          if (nv !== v) decl += prop + ":" + nv + " !important;";
         }
         if (!decl) continue;
         const sel = r.selectorText
@@ -470,16 +502,34 @@
     }
     if (blueRules.length !== before) blueSheet.textContent = blueRules.join("\n");
   }
+  // 直接寫在元素上的顏色：改之前記下原本的值，關掉開關時改回去
+  const inlineOrig = new Map(); // 元素 → Map(屬性 → 原本的值)
   function recolorInline() {
-    for (const el of document.querySelectorAll('[style*="29, 155, 240"]')) {
+    const dark = darkMode();
+    for (const el of document.querySelectorAll('body[style*="rgb"], body [style*="rgb"]')) {
       for (const prop of [...el.style]) {
         const v = el.style.getPropertyValue(prop);
-        if (v.match(X_BLUE_RE)) el.style.setProperty(prop, toTwitterBlue(v), el.style.getPropertyPriority(prop));
+        const nv = mapColors(prop, v, dark);
+        if (nv === v) continue;
+        let orig = inlineOrig.get(el);
+        if (!orig) inlineOrig.set(el, (orig = new Map()));
+        if (!orig.has(prop)) orig.set(prop, v);
+        el.style.setProperty(prop, nv, el.style.getPropertyPriority(prop));
       }
     }
+    for (const el of inlineOrig.keys()) if (!el.isConnected) inlineOrig.delete(el);
+  }
+  function restoreInline() {
+    for (const [el, orig] of inlineOrig) {
+      for (const [prop, v] of orig) el.style.setProperty(prop, v);
+    }
+    inlineOrig.clear();
   }
   function applyLook() {
-    if (!look.classic) return;
+    if (!look.classic) {
+      if (inlineOrig.size) restoreInline();
+      return;
+    }
     recolorSheets();
     recolorInline();
   }

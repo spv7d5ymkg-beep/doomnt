@@ -35,11 +35,13 @@
 - 額度狀態 `chrome.storage.local.xBudget`，所有分頁共用；`localStorage.doomntXLockedUntil` 讓整頁載入時一開始就蓋住（不閃）。
 - 封鎖：CSS 藏掉 `section > div`（整個時間軸容器，X 也就不會再載入），`#xc-block` 加在 section 最後面。
 - 紅線：`[data-xc-line]::before`。紅線以下不能只藏格子（絕對定位，會留下一大片空白），改成把容器高度裁到紅線那一格
-  （`[data-xc-cut]`，高度用 `--xc-cut`，`min-height: 0`、`overflow: hidden`）。捲到底時 X 只會多載入一兩格。
+  （`[data-xc-cut]`，高度用 `--xc-cut`，`min-height: 0`、`overflow: clip`）。捲到底時 X 只會多載入一兩格。
+  **不能用 `overflow: hidden`**：容器會變成可捲動的區域，`scrollIntoView`（X 的鍵盤導覽、捲動還原）會捲動容器裡面，
+  紅線以下的貼文就被捲進畫面。
 - 計數器、封鎖畫面、「你已經看完了」都是自己的元素；放進 X 的元件（section、cellInnerDiv）時只 append，不改 X 自己的子元素。
 - 文字顏色：從 `<body>` 讀前景、背景色（X 的「顯示」設定有三種背景），寫到 `--xc-fg`、`--xc-bg`。
 
-## 3b. 外觀開關（舊 Twitter 藍、Twemoji）
+## 3b. 外觀開關（舊 Twitter 主題、Twemoji）
 
 - X 的強調色（預設藍 `rgb(29, 155, 240)`）大多寫在 react-native-web 產生的 atomic class 規則裡（`.r-xxxx { color: … }`，
   主要在 `<style id="react-native-stylesheet">`，約 4000 條），少數直接寫在元素的 `style` 上（貼文裡的連結、@提及、「顯示更多」、
@@ -49,6 +51,13 @@
 - 自己的 `<style>` **不要用 insertRule、也不要搬動**：`<style>` 被移動或重新插入時瀏覽器會重建它的樣式表，insertRule 加的規則全部不見。
   改寫 textContent。選擇器加上 `html.xc-classic` 前綴和 `!important`，不用排在 X 的樣式後面。
 - 只換藍色：其他強調色（黃 255,212,0、粉紅 249,24,128、紫 120,86,255、橘 255,122,0、綠 0,186,124）和按讚、轉推的顏色是同一組。
+- 舊 Twitter 主題 = 舊的夜間模式 Dim。X「純黑」模式的顏色 → Dim（x/content.js 的 PALETTE）：
+  背景 0,0,0 → 21,32,43（#15202B，黑色的文字顏色不換：只出現在白色按鈕上）、22,24,28 → 25,39,52、搜尋框 32,35,39 → 37,51,65、
+  分隔線 47,51,54／51,54,57 → 56,68,77（#38444D）、捲軸 62,65,68 → 61,84,102、停用文字 89,93,98 → 91,112,131、
+  次要文字 113,118,123 → 136,153,166（#8899A6）、主要文字 231,233,234 → 白。
+  `<body>` 的背景、文字、捲軸顏色直接寫在 body 的 style 上。X 的「Dim」本來就是 #15202B；白底模式顏色對不上，只換藍色。
+- 「發文」按鈕：`SideNav_NewTweet_Button`、`tweetButtonInline`、`tweetButton`（純黑模式是白底黑字，舊 Twitter 是藍底白字）。
+- Chrome 深色模式下 `<a>` 的預設顏色是 158,158,255（淡紫），X 的很多 a、div 繼承到，但畫面上看不到，不用換。
 - 字型：X 用 `TwitterChirp, -apple-system, …`，寫在很多條 class 規則上，所以直接蓋掉 `body *` 的 font-family。
 - 表情符號：X 網頁版用系統的表情符號（文字，不是圖片），所以用字型就能換。Twemoji 字型（fonts/TwemojiMozilla.ttf）
   用 `unicode-range` 限定表情符號的字元，放在字型清單最前面；X 的 CSP 不會擋擴充功能的 web_accessible_resources 字型。
