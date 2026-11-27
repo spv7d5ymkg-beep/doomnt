@@ -85,3 +85,30 @@ html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-other) [data-testid="
   height: var(--xc-cut) !important;
   overflow: hidden !important;
 }
+
+/* ========== 外觀（彈出視窗的開關，content.js 加上 html.xc-classic／html.xc-twemoji） ========== */
+/* Twemoji：Mozilla 打包的 Twemoji 字型（fonts/TwemojiMozilla.ttf，CC-BY 4.0，見 fonts/LICENSE.md）。
+   unicode-range 只包含表情符號會用到的字元，一般文字、數字、©®™ 照樣用原本的字型；
+   所以把它放在字型清單最前面，只有表情符號會用到它 */
+@font-face {
+  font-family: "Doomnt Twemoji";
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/TwemojiMozilla.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+200D, U+203C, U+2049, U+20E3, U+2194-2199, U+21A9-21AA, U+231A-231B, U+2328, U+23CF, U+23E9-23F3,
+    U+23F8-23FA, U+24C2, U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935, U+2B05-2B07, U+2B1B-2B1C,
+    U+2B50, U+2B55, U+3030, U+303D, U+3297, U+3299, U+FE0F, U+1F000-1FAFF, U+E0020-E007F;
+}
+/* X 的字型寫在很多條 class 規則上，所以直接蓋掉所有元素的 font-family（X 的圖示是 SVG，不受影響） */
+html.xc-twemoji body,
+html.xc-twemoji body * {
+  font-family: "Doomnt Twemoji", TwitterChirp, -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+}
+/* 舊 Twitter：字型換回 Helvetica Neue（中文字由系統字型補上） */
+html.xc-classic body,
+html.xc-classic body * {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+}
+html.xc-classic.xc-twemoji body,
+html.xc-classic.xc-twemoji body * {
+  font-family: "Doomnt Twemoji", "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+}

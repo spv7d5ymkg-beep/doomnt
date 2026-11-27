@@ -39,6 +39,21 @@
 - 計數器、封鎖畫面、「你已經看完了」都是自己的元素；放進 X 的元件（section、cellInnerDiv）時只 append，不改 X 自己的子元素。
 - 文字顏色：從 `<body>` 讀前景、背景色（X 的「顯示」設定有三種背景），寫到 `--xc-fg`、`--xc-bg`。
 
+## 3b. 外觀開關（舊 Twitter 藍、Twemoji）
+
+- X 的強調色（預設藍 `rgb(29, 155, 240)`）大多寫在 react-native-web 產生的 atomic class 規則裡（`.r-xxxx { color: … }`，
+  主要在 `<style id="react-native-stylesheet">`，約 4000 條），少數直接寫在元素的 `style` 上（貼文裡的連結、@提及、「顯示更多」、
+  選取中分頁的底線、進度條）。
+- react-native-web 會**把新規則插在樣式表中間**（照優先順序分組），不一定加在最後面：只看「新增在最後面的規則」會漏掉。
+  做法：規則數變了就整份重看，用 selectorText 跳過處理過的。
+- 自己的 `<style>` **不要用 insertRule、也不要搬動**：`<style>` 被移動或重新插入時瀏覽器會重建它的樣式表，insertRule 加的規則全部不見。
+  改寫 textContent。選擇器加上 `html.xc-classic` 前綴和 `!important`，不用排在 X 的樣式後面。
+- 只換藍色：其他強調色（黃 255,212,0、粉紅 249,24,128、紫 120,86,255、橘 255,122,0、綠 0,186,124）和按讚、轉推的顏色是同一組。
+- 字型：X 用 `TwitterChirp, -apple-system, …`，寫在很多條 class 規則上，所以直接蓋掉 `body *` 的 font-family。
+- 表情符號：X 網頁版用系統的表情符號（文字，不是圖片），所以用字型就能換。Twemoji 字型（fonts/TwemojiMozilla.ttf）
+  用 `unicode-range` 限定表情符號的字元，放在字型清單最前面；X 的 CSP 不會擋擴充功能的 web_accessible_resources 字型。
+  字型是 2022 年的 v0.7.0（Emoji 14），更新的表情符號會退回系統樣式。
+
 ## 4. 自我檢查（common/health.js）
 
 - `xTabs`：分頁列有兩個以上分頁、有一個是選取的。

@@ -381,6 +381,109 @@
     }
   }
 
+  // ---------- 外觀：舊 Twitter 藍、舊字型、Twemoji（彈出視窗的開關，預設都關閉） ----------
+  // xClassic：強調色換回舊 Twitter 藍 #1DA1F2、字型換回 Helvetica Neue；xTwemoji：表情符號改用 Twemoji 字型（fonts/）。
+  // 字型和表情符號只靠 CSS（style.css 的 html.xc-classic／html.xc-twemoji）。
+  // 顏色：X 的藍色 rgb(29, 155, 240) 大多寫在它自己的樣式表裡（一個顏色一條 class 規則，例如 .r-1cvl2hr { color: … }），
+  //   所以把含這個顏色的規則複製一份、換成 Twitter 藍，加上 html.xc-classic 前綴放進自己的 <style>；
+  //   貼文裡的連結、@提及、「顯示更多」等則是直接寫在元素的 style 上，掃到就改。
+  //   只換藍色：X 的其他強調色選項（黃、粉紅、紫、橘、綠）和按讚的粉紅、轉推的綠是同一組顏色，換了會改到它們。
+  const LOCAL_LOOK = "doomntXLook";
+  const X_BLUE_RE = /rgba?\(\s*29,\s*155,\s*240(\s*,\s*[\d.]+)?\s*\)/g;
+  const toTwitterBlue = (v) => v.replace(X_BLUE_RE, (m, a) => (a ? "rgba(29, 161, 242" + a + ")" : "rgb(29, 161, 242)"));
+  let look = { classic: false, twemoji: false };
+  function setLook(next) {
+    look = next;
+    setClass(root, "xc-classic", look.classic);
+    setClass(root, "xc-twemoji", look.twemoji);
+    try {
+      const v = (look.classic ? "classic " : "") + (look.twemoji ? "twemoji" : "");
+      if (v) localStorage.setItem(LOCAL_LOOK, v);
+      else localStorage.removeItem(LOCAL_LOOK);
+    } catch {}
+  }
+  try {
+    const v = localStorage.getItem(LOCAL_LOOK) || "";
+    setLook({ classic: v.includes("classic"), twemoji: v.includes("twemoji") });
+  } catch {}
+  try {
+    chrome.storage.local.get({ xClassic: false, xTwemoji: false }, (r) => {
+      if (chrome.runtime.lastError) return;
+      setLook({ classic: !!r.xClassic, twemoji: !!r.xTwemoji });
+      update();
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || (!changes.xClassic && !changes.xTwemoji)) return;
+      setLook({
+        classic: changes.xClassic ? !!changes.xClassic.newValue : look.classic,
+        twemoji: changes.xTwemoji ? !!changes.xTwemoji.newValue : look.twemoji,
+      });
+      update();
+    });
+  } catch {
+    dead = true;
+  }
+
+  // 自己的 <style>：換過顏色的規則。規則寫在文字內容裡，不用 insertRule：
+  // <style> 元素被移動或重新插入時瀏覽器會重建它的樣式表，insertRule 加的規則會全部不見。
+  // 不需要排在 X 的樣式後面：選擇器多了 html.xc-classic、又有 !important，本來就比 X 的優先
+  let blueSheet = null;
+  const blueRules = [];
+  // X 的樣式表 → 上次看到的規則數。X（react-native-web）會一直加新規則，而且是插在中間（照優先順序分組），
+  // 不一定在最後面，所以規則數變了就整份重看一遍，用 doneSelectors 跳過已經處理過的
+  const sheetSize = new WeakMap();
+  const doneSelectors = new Set();
+  function recolorSheets() {
+    if (!document.head) return;
+    if (!blueSheet) {
+      blueSheet = document.createElement("style");
+      blueSheet.id = "xc-classic-colors";
+    }
+    if (!blueSheet.isConnected) document.head.appendChild(blueSheet);
+    const before = blueRules.length;
+    for (const sheet of document.styleSheets) {
+      if (sheet.ownerNode === blueSheet) continue;
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue; // 別的網域的樣式表讀不到
+      }
+      if (sheetSize.get(sheet) === rules.length) continue;
+      sheetSize.set(sheet, rules.length);
+      for (const r of rules) {
+        if (!(r instanceof CSSStyleRule) || doneSelectors.has(r.selectorText)) continue;
+        doneSelectors.add(r.selectorText);
+        if (!r.style.cssText.match(X_BLUE_RE)) continue;
+        let decl = "";
+        for (const prop of r.style) {
+          const v = r.style.getPropertyValue(prop);
+          if (v.match(X_BLUE_RE)) decl += prop + ":" + toTwitterBlue(v) + " !important;";
+        }
+        if (!decl) continue;
+        const sel = r.selectorText
+          .split(",")
+          .map((x) => "html.xc-classic " + x.trim())
+          .join(",");
+        blueRules.push(sel + "{" + decl + "}");
+      }
+    }
+    if (blueRules.length !== before) blueSheet.textContent = blueRules.join("\n");
+  }
+  function recolorInline() {
+    for (const el of document.querySelectorAll('[style*="29, 155, 240"]')) {
+      for (const prop of [...el.style]) {
+        const v = el.style.getPropertyValue(prop);
+        if (v.match(X_BLUE_RE)) el.style.setProperty(prop, toTwitterBlue(v), el.style.getPropertyPriority(prop));
+      }
+    }
+  }
+  function applyLook() {
+    if (!look.classic) return;
+    recolorSheets();
+    recolorInline();
+  }
+
   // ---------- 主檢查 ----------
   let tab = null;
   let lastTab = null;
@@ -429,6 +532,7 @@
     renderForYou(section);
     renderFollowing(section);
     scheduleUnlock();
+    applyLook();
   }
 
   // X 的畫面一直在變：合併成每 150ms 最多檢查一次
@@ -448,7 +552,7 @@
       lastHref = location.href;
       schedule();
     }
-    if (isHome()) schedule(); // 心跳、分頁切換的保險
+    if (isHome() || look.classic) schedule(); // 心跳、分頁切換的保險；舊 Twitter 藍：滑鼠移過時 X 會改元素上的顏色
   }, 1000);
   document.addEventListener("click", schedule, true);
   document.addEventListener("visibilitychange", schedule);
