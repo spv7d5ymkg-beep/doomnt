@@ -1,6 +1,9 @@
 // X（x.com）：
-// 1. 「為你推薦」貼文額度：每一輪最多看 BUDGET 則，用完後「為你推薦」整條時間軸被蓋住 COOLDOWN_MS，沒有任何繞過方式。
+// 1. 演算法貼文共用額度：「為你推薦」、X 策劃的主題時間軸、趨勢的貼文、新聞故事底下的貼文共用 BUDGET 則，
+//    用完後這些地方一起被蓋住 COOLDOWN_MS，沒有任何繞過方式。
 // 2. 「追蹤中」紅線：上次看過的貼文上方畫一條紅線，紅線以下藏起來，顯示「你已經看完了」。
+// 3. Explore：只留搜尋框，下面收在「顯示趨勢」後面；展開後趨勢只留標題、最多 TREND_HEADLINES 個。右側欄的新聞和趨勢也一樣收起來。
+// 4. 新聞故事：每 NEWS_WINDOW_MS 最多打開 NEWS_STORY_CAP 則；故事底下的貼文收在「顯示貼文」後面，看到的算進共用額度。
 // 詳細的 DOM 觀察記錄在 docs/x-notes.md。
 //
 // 選擇器原則：X 的 class 都是亂碼，只用 data-testid、role、aria-selected、href，不比對畫面上的文字（介面可能是中文）。
@@ -11,19 +14,25 @@
 //   - 貼文 ID：貼文自己的 <time> 外面那個 /status/<id> 連結。引用的貼文的 <time> 不在連結裡（在 div[role="link"] 裡），
 //     所以只認「在 /status/ 連結裡、而且不在 div[role="link"] 裡」的 <time>。
 //   - 推廣貼文沒有自己的 <time> 永久連結、推薦追蹤是 UserCell 沒有 article，兩種都拿不到 ID，自然不會被算進去。
+//   - 趨勢的貼文頁是搜尋頁：/search?q=…&src=trend_click（切到「最新」等分頁時 src 會保留）；自己打字搜尋的 src 不一樣，不算。
+//   - 新聞故事頁：/i/trending/<id>。容器的子元素依序是：上方工具列、摘要、nav（熱門／最新分頁）、貼文清單。
+//   - Explore 的新聞和趨勢都是 [data-testid="trend"]（div role="link"，沒有 href）：趨勢有「⋯」（[data-testid="caret"]），新聞沒有。
 (function () {
   const { t } = doomntI18n; // 介面語言（common/i18n.js）
 
   // ---------- 可調整的數值 ----------
-  const BUDGET = 30; // 每一輪「為你推薦」最多幾則
+  const BUDGET = 50; // 每一輪演算法貼文最多幾則（為你推薦、主題時間軸、趨勢、新聞故事共用）
   const COOLDOWN_MS = 2 * 60 * 60 * 1000; // 用完後鎖多久（從算到第 BUDGET 則的那一刻開始）
-  const IDLE_RESET_MS = 2 * 60 * 60 * 1000; // 這麼久沒看「為你推薦」，額度重新開始（早上沒用完的不會留到晚上）
+  const IDLE_RESET_MS = 2 * 60 * 60 * 1000; // 這麼久沒看演算法貼文，額度重新開始（早上沒用完的不會留到晚上）
+  const NEWS_STORY_CAP = 10; // 每個時段最多打開幾則新聞故事
+  const NEWS_WINDOW_MS = 2 * 60 * 60 * 1000; // 時段長度：從打開第一則開始算
+  const TREND_HEADLINES = 10; // Explore 展開後最多顯示幾個趨勢
   const VISIBLE_RATIO = 0.5; // 貼文至少這個比例在畫面裡才算看到
   const DWELL_MS = 1000; // 而且要停留這麼久
   const SEEN_ID_CAP = 500; // 「追蹤中」最多記住幾則看過的貼文
-  const COUNTED_ID_CAP = 300; // 「為你推薦」最多記住幾則算過的貼文（跨輪不重複計算）
+  const COUNTED_ID_CAP = 300; // 額度最多記住幾則算過的貼文（跨輪不重複計算）
   const VISIT_GAP_MS = 30 * 60 * 1000; // 「追蹤中」隔這麼久沒看才算新的一次（重新整理、點進貼文再回來都還是同一次）
-  const HEARTBEAT_MS = 30 * 1000; // 停在「為你推薦」時多久記一次「最近還在看」
+  const HEARTBEAT_MS = 30 * 1000; // 停在算額度的地方時多久記一次「最近還在看」
 
   const root = document.documentElement;
   const setClass = (el, name, on) => {
@@ -112,20 +121,62 @@
     }, 2000);
   }
 
+  // ---------- 新聞故事的上限（chrome.storage.local 的 xNews，所有分頁共用） ----------
+  //   xNews = { windowStart: 這個時段打開第一則的時間, ids: [這個時段打開過的故事 ID] }
+  // 同一則在同一個時段裡只算一次（重新整理、回上一頁再進來都不扣）。時段結束（windowStart + NEWS_WINDOW_MS）就重新開始。
+  // 用完時另外記在 localStorage（doomntXNewsFull = 重新開放的時間），整頁載入故事頁時一開始就先蓋住
+  const LOCAL_NEWS_FULL = "doomntXNewsFull";
+  let news = null;
+  function normNews(n, now) {
+    n = n && typeof n === "object" ? n : {};
+    n = { windowStart: +n.windowStart || 0, ids: Array.isArray(n.ids) ? n.ids : [] };
+    if (n.windowStart && now - n.windowStart >= NEWS_WINDOW_MS) return { windowStart: 0, ids: [] };
+    return n;
+  }
+  const newsResetAt = () => (news && news.windowStart ? news.windowStart + NEWS_WINDOW_MS : 0);
+  const newsLeft = () => (news ? Math.max(0, NEWS_STORY_CAP - news.ids.length) : NEWS_STORY_CAP);
+  function saveNews() {
+    store({ xNews: news });
+    try {
+      if (newsLeft() === 0) localStorage.setItem(LOCAL_NEWS_FULL, String(newsResetAt()));
+      else localStorage.removeItem(LOCAL_NEWS_FULL);
+    } catch {}
+  }
+  // 打開一則故事：還有額度（或這個時段已經打開過）就讓它看，回傳 true
+  function openStory(id) {
+    if (!news) return true; // 還沒讀到設定：先讓 update() 等一下（見 renderStory）
+    news = normNews(news, Date.now());
+    if (news.ids.includes(id)) return true;
+    if (news.ids.length >= NEWS_STORY_CAP) return false;
+    if (!news.windowStart) news.windowStart = Date.now();
+    news.ids.push(id);
+    saveNews();
+    return true;
+  }
+  try {
+    if (+localStorage.getItem(LOCAL_NEWS_FULL) > Date.now()) root.classList.add("xc-news-full");
+  } catch {}
+
   // ---------- 讀取設定，並跟著其他分頁的變動 ----------
   try {
-    chrome.storage.local.get({ xBudget: null, xFollowing: null }, (r) => {
+    chrome.storage.local.get({ xBudget: null, xFollowing: null, xNews: null }, (r) => {
       if (chrome.runtime.lastError) return;
       budget = normBudget(r.xBudget, Date.now());
       following = normFollowing(r.xFollowing);
+      news = normNews(r.xNews, Date.now());
       saveBudget(); // 同步 localStorage，順便把過期的狀態寫回去
-      if (tab === "following") enterFollowing();
+      saveNews();
+      if (surface === "following") enterFollowing();
       update();
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes.xBudget) {
         budget = normBudget(changes.xBudget.newValue, Date.now());
+        update();
+      }
+      if (changes.xNews) {
+        news = normNews(changes.xNews.newValue, Date.now());
         update();
       }
       if (changes.xFollowing && !followingDirty) following = normFollowing(changes.xFollowing.newValue);
@@ -135,13 +186,43 @@
   }
 
   // ---------- 找到頁面上的東西 ----------
-  const isHome = () => location.pathname === "/home";
+  // 對話框（發文 /compose/post、看圖 /status/…/photo/1 等）開著時網址會變，但底下原本的頁面還在：
+  // 這時沿用開對話框之前的網址，不然首頁的封鎖規則會失效，被蓋住的貼文就從對話框後面露出來（2026-11-27 量到）
+  const modalOpen = () => !!document.querySelector('[aria-modal="true"]');
+  let pageHref = location.href;
+  function pageUrl() {
+    if (!modalOpen() || !pageHref) pageHref = location.href;
+    return new URL(pageHref);
+  }
+  const isHome = () => pageUrl().pathname === "/home";
+  const isExplore = () => /^\/explore(\/|$)/.test(pageUrl().pathname);
+  const storyId = () => (pageUrl().pathname.match(/^\/i\/trending\/(\d+)/) || [])[1] || null;
+  const isTrendFeed = () => {
+    const u = pageUrl();
+    return u.pathname === "/search" && u.searchParams.get("src") === "trend_click";
+  };
+  // 目前在哪裡：
+  //   "foryou"（首頁為你推薦）、"curated"（首頁 X 策劃的主題時間軸）、"following"、"list"（首頁釘選的自己的列表）、
+  //   "trend"（趨勢的貼文）、"story"（新聞故事頁）、"explore"，其他頁面是 null。
+  // 首頁的分頁要等分頁列畫出來才知道；還不知道時當成「為你推薦」（整頁載入時預設通常是它，封鎖時才不會先閃出貼文）
+  function currentSurface() {
+    if (isHome()) {
+      const tab = currentTab();
+      return tab === "following" ? "following" : tab === "list" ? "list" : tab === "curated" ? "curated" : "foryou";
+    }
+    if (isTrendFeed()) return "trend";
+    if (storyId()) return "story";
+    if (isExplore()) return "explore";
+    return null;
+  }
+  // 算額度的地方（故事頁要按了「顯示貼文」才算，見 dwelled）
+  const BUDGET_SURFACES = new Set(["foryou", "curated", "trend", "story"]);
   const column = () => document.querySelector('[data-testid="primaryColumn"]');
   function timelineSection() {
     const col = column();
     return col && col.querySelector("section");
   }
-  // 目前選的分頁："foryou"、"following"、"other"（釘選的列表），找不到分頁列就是 null
+  // 首頁目前選的分頁："foryou"、"following"、"curated"／"list"（第 2 個以後的釘選分頁，見 homeTabKind），找不到分頁列就是 null
   function tabList() {
     const col = column();
     return col && [...col.querySelectorAll('[role="tablist"]')].find((l) => l.querySelector('[role="tab"]'));
@@ -151,8 +232,17 @@
     if (!list) return null;
     const tabs = [...list.querySelectorAll('[role="tab"]')];
     const i = tabs.findIndex((el) => el.getAttribute("aria-selected") === "true");
-    return i === 0 ? "foryou" : i === 1 ? "following" : i > 1 ? "other" : null;
+    return i === 0 ? "foryou" : i === 1 ? "following" : i > 1 ? homeTabKind(tabs[i]) : null;
   }
+  // 首頁釘選的分頁是 X 策劃的主題時間軸（算額度）還是自己的列表（不算）。
+  // 2026-11-27 量過（釘了主題「Politics」和列表「Official NVIDIA」）：分頁本身、時間軸內容、初始資料、history.state、
+  // localStorage、React 屬性都一樣；唯一的差別是主題分頁被選取時名稱前面會出現一個圖示（<svg>），列表沒有
+  // （為你推薦、追蹤中被選取時也沒有）。所以：選取中的釘選分頁有 svg = 主題。只看到各一個樣本：如果有主題沒有圖示，會被當成列表。
+  // 列表自己的頁面（/i/lists/<id>）本來就不算額度。
+  function homeTabKind(tabEl) {
+    return tabEl.querySelector("svg") ? "curated" : "list";
+  }
+
   // 貼文自己的 ID（見檔案開頭的說明）；推廣貼文等拿不到就是 null
   function postId(article) {
     for (const time of article.querySelectorAll("time")) {
@@ -190,17 +280,17 @@
   }
   function dwelled(el) {
     observed.set(el, 0);
-    // 停留期間被拿掉、分頁切到背景、換了分頁或離開首頁：不算
-    if (!el.isConnected || document.visibilityState !== "visible" || !isHome()) return;
+    // 停留期間被拿掉、分頁切到背景、換了分頁或頁面、上面開著對話框：不算
+    if (!el.isConnected || document.visibilityState !== "visible" || modalOpen()) return;
     const id = postId(el);
     if (!id) return;
     const now = Date.now();
-    tab = currentTab();
-    if (tab === "foryou") countForYou(id, now);
-    else if (tab === "following") markFollowingSeen(id, now);
+    const surf = currentSurface();
+    if (BUDGET_SURFACES.has(surf) && (surf !== "story" || storyPostsShown)) countBudget(id, now);
+    else if (surf === "following") markFollowingSeen(id, now);
     // 停留超過 1 秒後還一直在畫面裡的話不會再觸發，換一則再回來時才會重新計時（但 ID 只算一次）
   }
-  function countForYou(id, now) {
+  function countBudget(id, now) {
     if (!budget) return;
     budget = normBudget(budget, now);
     if (locked() || budget.ids.includes(id)) return;
@@ -237,8 +327,8 @@
     }
   }
 
-  // ---------- 「為你推薦」：計數器與封鎖畫面 ----------
-  // 都是自己放在 <body> 上的元素，不放進 X 的 React 元件裡
+  // ---------- 算額度的地方：計數器與封鎖畫面 ----------
+  // 計數器放在 <body> 上；封鎖畫面放在時間軸 section 的最後面（時間軸本身由 style.css 藏起來）
   let counter = null;
   let block = null;
   function timeText(ms) {
@@ -248,11 +338,11 @@
       hourCycle: "h23",
     });
   }
-  function renderForYou(section) {
-    const onForYou = isHome() && tab === "foryou";
+  function renderBudget(section, surf) {
+    const counted = BUDGET_SURFACES.has(surf) && (surf !== "story" || storyPostsShown);
     const isLocked = locked();
-    // 計數器：上方分頁列的右端（「+」按鈕左邊），不壓到貼文
-    const showCounter = onForYou && !!budget && !isLocked && !!document.body;
+    // 計數器：首頁在上方分頁列的右端（「+」按鈕左邊）；其他頁面的分頁列排滿了，放在中間那欄的下方正中間
+    const showCounter = counted && !!budget && !isLocked && !!document.body;
     if (showCounter && !counter) {
       counter = document.createElement("div");
       counter.id = "xc-counter";
@@ -264,26 +354,51 @@
       if (showCounter) {
         setText(counter, t("xCounter", { n: budget.count, max: BUDGET }));
         const list = tabList();
-        if (list) {
+        const col = column();
+        let left = "", top = "";
+        // 首頁分頁列右端放得下才放那裡：釘選了分頁時最後一個分頁的名字會延伸到右端，計數器會壓到字（2026-11-27 量到）
+        let roomy = false;
+        if (isHome() && list) {
           const r = list.getBoundingClientRect();
-          const left = Math.round(r.right - counter.offsetWidth - 12) + "px";
-          const top = Math.round(r.top + (r.height - counter.offsetHeight) / 2) + "px";
-          if (counter.style.left !== left) counter.style.left = left;
-          if (counter.style.top !== top) counter.style.top = top;
+          const x = r.right - counter.offsetWidth - 12;
+          const tabs = list.querySelectorAll('[role="tab"]');
+          const label = tabs.length && tabs[tabs.length - 1].querySelector("span");
+          roomy = !label || label.getBoundingClientRect().right + 8 <= x;
+          if (roomy) {
+            left = Math.round(x) + "px";
+            top = Math.round(r.top + (r.height - counter.offsetHeight) / 2) + "px";
+          }
         }
+        if (!roomy && col) {
+          const r = col.getBoundingClientRect();
+          left = Math.round(r.left + (r.width - counter.offsetWidth) / 2) + "px";
+          top = Math.round(window.innerHeight - counter.offsetHeight - 16) + "px";
+        }
+        if (counter.style.left !== left) counter.style.left = left;
+        if (counter.style.top !== top) counter.style.top = top;
       }
     }
-    // 封鎖畫面：放在時間軸區塊最後面（時間軸本身由 style.css 藏起來）
-    const showBlock = onForYou && isLocked && !!section;
-    if (showBlock) {
+    // 封鎖畫面：故事頁放在「顯示貼文」的位置（renderStory），其他地方放在時間軸 section 最後面
+    // 故事頁不管有沒有按「顯示貼文」，額度用完時那一區都直接換成封鎖畫面
+    const where = !isLocked ? null : surf === "story" ? storyBox : counted ? section : null;
+    if (where) {
       if (!block) {
         block = document.createElement("div");
         block.id = "xc-block";
-        block.innerHTML = '<div class="xc-card"><div class="xc-title"></div><div class="xc-desc"></div></div>';
+        block.className = "xc-own";
+        block.innerHTML =
+          '<div class="xc-card"><div class="xc-title"></div><div class="xc-desc"></div><a class="xc-link" href="/explore/tabs/news"></a></div>';
+        // 從這裡去看頭條：Explore 不用再按一次「顯示趨勢」（整頁載入後由 renderExplore 讀這個標記）
+        block.querySelector(".xc-link").addEventListener("click", () => {
+          try {
+            sessionStorage.setItem(OPEN_EXPLORE, "1");
+          } catch {}
+        });
       }
-      if (block.parentElement !== section) section.appendChild(block);
+      if (block.parentElement !== where) where.appendChild(block);
       setText(block.querySelector(".xc-title"), t("xBlockTitle"));
       setText(block.querySelector(".xc-desc"), t("xBlockDesc", { max: BUDGET, time: timeText(budget.lockedUntil) }));
+      setText(block.querySelector(".xc-link"), t("xHeadlinesLink", { n: newsLeft() }));
     } else if (block && block.parentElement) block.remove();
   }
   // 冷卻結束時自己解鎖（不用等使用者動）
@@ -328,8 +443,8 @@
     setText(caught.querySelector("button"), t("xShowOlder"));
     return caught;
   }
-  function renderFollowing(section) {
-    const on = isHome() && tab === "following" && !!section && !!prevSeen && prevSeen.size > 0;
+  function renderFollowing(section, surf) {
+    const on = surf === "following" && !!section && !!prevSeen && prevSeen.size > 0;
     const cells = section ? [...section.querySelectorAll('[data-testid="cellInnerDiv"]')] : [];
     let lineCell = null;
     if (on) {
@@ -366,19 +481,184 @@
     if (caught && caught.parentElement && (!hide || caught.parentElement !== lineCell)) caught.remove();
     // 容器高度裁到紅線那一格的底部；那一格暫時不在頁面上（捲到很上面時）就維持上次的高度
     const list = cells[0] && cells[0].parentElement;
+    if (hide && list) wantCut(list, lineCell);
+  }
+
+  // ---------- 裁掉清單後半段（紅線以下、Explore 第 10 個趨勢以後） ----------
+  // X 的清單每一格都是絕對定位（translateY），藏起來會留下一大片空白，所以把容器高度裁到某一格的底部（style.css 的 [data-xc-cut]）。
+  // 每次檢查時各功能用 wantCut 登記，最後 applyCuts 一起套用、拿掉不需要的
+  let cutsWanted = new Map(); // 容器 → 最後一格（null = 那一格暫時不在頁面上，維持上次的高度）
+  function wantCut(list, lastCell) {
+    cutsWanted.set(list, lastCell);
+  }
+  function applyCuts() {
     for (const el of document.querySelectorAll("[data-xc-cut]")) {
-      if (el !== list || !hide) {
-        el.removeAttribute("data-xc-cut");
-        el.style.removeProperty("--xc-cut");
-      }
+      if (cutsWanted.has(el)) continue;
+      el.removeAttribute("data-xc-cut");
+      el.style.removeProperty("--xc-cut");
     }
-    if (hide && list && lineCell) {
-      const m = lineCell.style.transform.match(/translateY\(([-\d.]+)px\)/);
-      const top = m ? parseFloat(m[1]) : lineCell.offsetTop;
-      const cut = Math.ceil(top + lineCell.offsetHeight) + "px";
+    for (const [list, cell] of cutsWanted) {
       if (!list.hasAttribute("data-xc-cut")) list.setAttribute("data-xc-cut", "");
+      if (!cell) continue;
+      const m = cell.style.transform.match(/translateY\(([-\d.]+)px\)/);
+      const top = m ? parseFloat(m[1]) : cell.offsetTop;
+      const cut = Math.ceil(top + cell.offsetHeight) + "px";
       if (list.style.getPropertyValue("--xc-cut") !== cut) list.style.setProperty("--xc-cut", cut);
     }
+    cutsWanted = new Map();
+  }
+
+  // 自己的按鈕（「顯示趨勢」「顯示貼文」）
+  function ownButton(cls, onClick) {
+    const box = document.createElement("div");
+    box.className = "xc-own " + cls;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    box.appendChild(btn);
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+      update();
+    });
+    box.addEventListener("click", (e) => e.stopPropagation());
+    return box;
+  }
+  // 兩個元素最近的共同祖先
+  function commonParent(a, b) {
+    let p = a;
+    while (p && !p.contains(b)) p = p.parentElement;
+    return p;
+  }
+
+  // ---------- Explore：只留搜尋框，其餘收在「顯示趨勢」後面 ----------
+  // 版面：容器 > [上方固定區（搜尋框 + nav 分頁列）, …, 內容（section）]。收起時藏 nav 和內容，按鈕放在容器最後面。
+  // 展開狀態不存起來：每次進入 Explore 都是收起的（在 Explore 的分頁之間切換、點進新聞或趨勢再回來都不算離開）。
+  // 展開後：趨勢和新聞只留標題、藏掉推廣卡和其他區塊（style.css），趨勢最多 TREND_HEADLINES 個（裁掉清單後半段）。
+  let exploreOpen = false;
+  let exploreBtn = null;
+  const OPEN_EXPLORE = "doomntXOpenExplore";
+  function renderExplore(surf) {
+    // 從 Explore 點進新聞故事或趨勢、再回上一頁：還算同一次，維持展開；去其他頁面才重新收起
+    if (surf !== "explore" && surf !== "story" && surf !== "trend") exploreOpen = false;
+    else if (surf === "explore") {
+      try {
+        if (sessionStorage.getItem(OPEN_EXPLORE)) {
+          sessionStorage.removeItem(OPEN_EXPLORE);
+          exploreOpen = true;
+        }
+      } catch {}
+    }
+    const col = column();
+    const nav = surf === "explore" && col && col.querySelector('nav[role="navigation"]');
+    const sec = nav && col.querySelector("section");
+    const box = nav && sec ? commonParent(nav, sec) : null;
+    for (const el of document.querySelectorAll("[data-xc-explore]")) if (el !== box) el.removeAttribute("data-xc-explore");
+    setClass(root, "xc-explore", surf === "explore");
+    setClass(root, "xc-explore-closed", surf === "explore" && !exploreOpen);
+    if (!box) {
+      if (exploreBtn && exploreBtn.parentElement) exploreBtn.remove();
+      return;
+    }
+    if (!box.hasAttribute("data-xc-explore")) box.setAttribute("data-xc-explore", "");
+    if (!exploreOpen) {
+      if (!exploreBtn) exploreBtn = ownButton("xc-show-trending", () => (exploreOpen = true));
+      setText(exploreBtn.firstChild, t("xShowTrending"));
+      if (exploreBtn.parentElement !== box) box.appendChild(exploreBtn);
+      return;
+    }
+    if (exploreBtn && exploreBtn.parentElement) exploreBtn.remove();
+    // 第 TREND_HEADLINES 個趨勢以後裁掉（也就不會再往下載入）
+    const cells = [...sec.querySelectorAll('[data-testid="cellInnerDiv"]')];
+    const trendCells = cells.filter((c) => c.querySelector('[data-testid="trend"] [data-testid="caret"]'));
+    if (trendCells.length >= TREND_HEADLINES) wantCut(cells[0].parentElement, trendCells[TREND_HEADLINES - 1]);
+  }
+
+  // ---------- 右側欄：「Today's News」和「What's happening」收在一個「顯示趨勢」後面 ----------
+  // 新聞框：[data-testid="news_sidebar"] 的父元素；趨勢框：含 [data-testid="trend"] 的 section 的父元素（兩個都是圓角框）。
+  // 按鈕放在第一個框的前面；換頁就重新收起來。展開後一樣只留標題（style.css）。
+  let sideOpen = false;
+  let sideBtn = null;
+  let sidePath = location.pathname;
+  function renderSidebar() {
+    const path = pageUrl().pathname;
+    if (path !== sidePath) {
+      sidePath = path;
+      sideOpen = false;
+    }
+    const side = document.querySelector('[data-testid="sidebarColumn"]');
+    const boxes = [];
+    if (side) {
+      const ns = side.querySelector('[data-testid="news_sidebar"]');
+      if (ns && ns.parentElement) boxes.push(ns.parentElement);
+      for (const sec of side.querySelectorAll("section")) {
+        if (sec.querySelector('[data-testid="trend"]') && sec.parentElement) boxes.push(sec.parentElement);
+      }
+    }
+    for (const el of document.querySelectorAll("[data-xc-sidebox]")) if (!boxes.includes(el)) el.removeAttribute("data-xc-sidebox");
+    for (const b of boxes) if (!b.hasAttribute("data-xc-sidebox")) b.setAttribute("data-xc-sidebox", "");
+    setClass(root, "xc-side-closed", !sideOpen);
+    if (!boxes.length || sideOpen) {
+      if (sideBtn && sideBtn.parentElement) sideBtn.remove();
+      return;
+    }
+    if (!sideBtn) sideBtn = ownButton("xc-show-trending xc-side-trending", () => (sideOpen = true));
+    setText(sideBtn.firstChild, t("xShowTrending"));
+    if (sideBtn.nextElementSibling !== boxes[0]) boxes[0].before(sideBtn);
+  }
+
+  // ---------- 新聞故事頁 ----------
+  // 打開一則用掉 NEWS_STORY_CAP 的 1 則（同一個時段重複打開不扣）；用完時整頁（工具列以外）換成封鎖畫面。
+  // 還有額度時：摘要照常顯示，nav（熱門／最新）和貼文收在「顯示貼文」後面；按了以後看到的貼文算進共用額度。
+  // 「Grok 可能出錯」的說明 X 自己已經放在摘要下面了，不另外加。
+  let storyBox = null; // 「顯示貼文」按鈕／封鎖畫面放的位置（故事容器裡自己的一格）
+  let storyPostsShown = false;
+  let storyShownFor = null;
+  let newsBlock = null;
+  function renderStory(surf) {
+    const id = surf === "story" ? storyId() : null;
+    if (id !== storyShownFor) {
+      storyShownFor = id;
+      storyPostsShown = false;
+    }
+    const col = column();
+    const nav = id && col && col.querySelector('nav[role="navigation"]');
+    const box = nav && nav.parentElement;
+    for (const el of document.querySelectorAll("[data-xc-story]")) if (el !== box) el.removeAttribute("data-xc-story");
+    const allowed = id ? (news ? openStory(id) : !root.classList.contains("xc-news-full")) : true;
+    if (news) setClass(root, "xc-news-full", newsLeft() === 0);
+    setClass(root, "xc-story-capped", !!id && !allowed);
+    setClass(root, "xc-story-closed", !!id && allowed && !storyPostsShown);
+    if (!box) {
+      if (storyBox && storyBox.parentElement) storyBox.remove();
+      if (newsBlock && newsBlock.parentElement) newsBlock.remove();
+      return;
+    }
+    if (!box.hasAttribute("data-xc-story")) box.setAttribute("data-xc-story", "");
+    // 用完了：封鎖畫面，寫幾點重新開放
+    if (!allowed) {
+      if (storyBox && storyBox.parentElement) storyBox.remove();
+      if (!newsBlock) {
+        newsBlock = document.createElement("div");
+        newsBlock.id = "xc-news-block";
+        newsBlock.className = "xc-own";
+        newsBlock.innerHTML = '<div class="xc-card"><div class="xc-title"></div><div class="xc-desc"></div></div>';
+      }
+      setText(newsBlock.querySelector(".xc-title"), t("xNewsCapTitle"));
+      setText(newsBlock.querySelector(".xc-desc"), t("xNewsCapDesc", { max: NEWS_STORY_CAP, time: timeText(newsResetAt()) }));
+      if (newsBlock.parentElement !== box) box.appendChild(newsBlock);
+      return;
+    }
+    if (newsBlock && newsBlock.parentElement) newsBlock.remove();
+    if (storyPostsShown && !locked()) {
+      if (storyBox && storyBox.parentElement) storyBox.remove();
+      return;
+    }
+    // 還沒按「顯示貼文」，或額度用完（renderBudget 會把封鎖畫面放進 storyBox）
+    if (!storyBox) storyBox = ownButton("xc-show-posts", () => (storyPostsShown = true));
+    setText(storyBox.firstChild, t("xShowPosts"));
+    setClass(storyBox, "xc-has-block", locked());
+    if (storyBox.parentElement !== box) box.appendChild(storyBox);
   }
 
   // ---------- 外觀：舊 Twitter 主題（深藍 Dim）、舊字型、Twemoji（彈出視窗的開關，預設都關閉） ----------
@@ -535,30 +815,33 @@
   }
 
   // ---------- 主檢查 ----------
-  let tab = null;
-  let lastTab = null;
-  let lastHome = false;
+  let surface = null;
+  let lastSurface = null;
   let heartbeatAt = 0;
   function update() {
     if (dead) return;
     const home = isHome();
-    tab = home ? currentTab() : null;
+    const surf = (surface = currentSurface());
+    const tab = home ? currentTab() : null;
     setClass(root, "xc-home", home);
     setClass(root, "xc-tab-foryou", tab === "foryou");
     setClass(root, "xc-tab-following", tab === "following");
-    setClass(root, "xc-tab-other", tab === "other");
+    setClass(root, "xc-tab-list", tab === "list");
+    setClass(root, "xc-tab-curated", tab === "curated");
+    // xc-trend：趨勢的貼文頁（首頁、故事頁的封鎖規則另外寫在 style.css）
+    setClass(root, "xc-trend", surf === "trend");
+    setClass(root, "xc-story", surf === "story");
     if (budget) setClass(root, "xc-blocked", locked());
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
-    const inFollowing = home && tab === "following";
-    if (inFollowing && !(lastHome && lastTab === "following")) {
+    const inFollowing = surf === "following";
+    if (inFollowing && lastSurface !== "following") {
       resetFollowingView();
       enterFollowing();
     }
-    lastHome = home;
-    lastTab = tab;
-    // 停在「為你推薦」：記下「最近還在看」，兩小時沒看才會重新開始
+    lastSurface = surf;
+    // 停在算額度的地方：記下「最近還在看」，兩小時沒看才會重新開始
     const now = Date.now();
-    if (home && tab === "foryou" && budget && !locked() && document.visibilityState === "visible" && now - heartbeatAt > HEARTBEAT_MS) {
+    if (BUDGET_SURFACES.has(surf) && budget && !locked() && document.visibilityState === "visible" && now - heartbeatAt > HEARTBEAT_MS) {
       heartbeatAt = now;
       budget = normBudget(budget, now);
       if (budget.count > 0 || budget.lastAt) {
@@ -577,10 +860,14 @@
       if (root.style.getPropertyValue("--xc-fg") !== cs.color) root.style.setProperty("--xc-fg", cs.color);
       if (root.style.getPropertyValue("--xc-bg") !== cs.backgroundColor) root.style.setProperty("--xc-bg", cs.backgroundColor);
     }
-    const section = home ? timelineSection() : null;
+    const section = surf && surf !== "explore" ? timelineSection() : null;
     observeArticles(section);
-    renderForYou(section);
-    renderFollowing(section);
+    renderStory(surf);
+    renderBudget(section, surf);
+    renderFollowing(section, surf);
+    renderExplore(surf);
+    renderSidebar();
+    applyCuts();
     scheduleUnlock();
     applyLook();
   }
@@ -602,7 +889,7 @@
       lastHref = location.href;
       schedule();
     }
-    if (isHome() || look.classic) schedule(); // 心跳、分頁切換的保險；舊 Twitter 藍：滑鼠移過時 X 會改元素上的顏色
+    if (surface || look.classic) schedule(); // 心跳、分頁切換的保險；舊 Twitter 主題：滑鼠移過時 X 會改元素上的顏色
   }, 1000);
   document.addEventListener("click", schedule, true);
   document.addEventListener("visibilitychange", schedule);

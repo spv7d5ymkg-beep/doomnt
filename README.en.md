@@ -41,10 +41,12 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 
 ## X
 
-- For You allows 30 posts per round, then pauses for 2 hours: the whole timeline is covered and shows when it opens again. There is no way to unlock it early
+- Algorithmic posts share one budget: For You, pinned X topic timelines, posts under a trend and posts under a news story allow 50 posts per round in total, then all pause together for 2 hours and show when they open again. There is no way to unlock early
 - A post counts once at least half of it has been on screen for 1 second; the same post never counts twice, reposts count, promoted posts and Who to follow don't
-- The budget also starts over after 2 hours without For You; a "12 / 30" counter sits in the tab bar
-- Following, search, notifications, messages and post pages keep working during the pause
+- The budget also starts over after 2 hours away from those feeds; a "12 / 50" counter shows while you're on them
+- Following, your pinned Lists, search, notifications, messages and post pages keep working during the pause; the pause screen links to the headlines
+- Explore opens with just the search box; trends sit behind "Show trending" and show as plain headlines (top 10 trends, no images or post counts). The sidebar's news and trends are collapsed the same way
+- Up to 10 news stories every 2 hours (reopening one doesn't count again); a story shows its summary, and the posts under it sit behind "Show posts" and count toward the shared budget
 - Following gets a red line where last visit's posts start; everything below it is hidden behind "You're caught up" (with a button to show them anyway). There is no line on your first visit
 - Click the Doomn't icon in the toolbar to see this round's count and when For You opens again (read-only, it can't be turned off)
 - Look switches (off by default): Classic Twitter theme brings back the old Dim night mode (navy background, Twitter blue, blue Tweet button) and the Helvetica font; Twemoji shows emoji with Twitter's open-source Twemoji designs (the font ships with the extension, nothing is loaded from other sites)

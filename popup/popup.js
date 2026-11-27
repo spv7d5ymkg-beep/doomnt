@@ -180,40 +180,49 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 doomntI18n.onChange(renderHealth);
 
-// ---------- X「為你推薦」額度（資料由 x/content.js 記錄）：只顯示，不能在這裡關掉或重設 ----------
-// 規則和 x/content.js 一樣：冷卻結束、或是 2 小時沒看，就是新的一輪
-const X_BUDGET = 30;
+// ---------- X 共用額度和新聞上限（資料由 x/content.js 記錄）：只顯示，不能在這裡關掉或重設 ----------
+// 規則和 x/content.js 一樣：冷卻結束、或是 2 小時沒看，就是新的一輪；新聞時段從打開第一則開始 2 小時
+const X_BUDGET = 50;
 const X_IDLE_RESET_MS = 2 * 60 * 60 * 1000;
+const X_NEWS_CAP = 10;
+const X_NEWS_WINDOW_MS = 2 * 60 * 60 * 1000;
 let xBudget = null;
+let xNews = null;
+const hhmm = (ms) =>
+  new Date(ms).toLocaleTimeString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
 function renderXBudget() {
   const t = doomntI18n.t;
   const now = Date.now();
   let b = xBudget || {};
   if (b.lockedUntil ? now >= b.lockedUntil : b.lastAt && now - b.lastAt > X_IDLE_RESET_MS) b = {};
+  let n = xNews || {};
+  if (n.windowStart && now - n.windowStart >= X_NEWS_WINDOW_MS) n = {};
   const value = document.getElementById("xBudget");
   const desc = document.getElementById("xBudgetDesc");
+  const newsLine = t("xNewsLeft", { n: (n.ids || []).length, max: X_NEWS_CAP });
   if (b.lockedUntil) {
-    const time = new Date(b.lockedUntil).toLocaleTimeString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
     value.textContent = t("xCounter", { n: X_BUDGET, max: X_BUDGET });
     value.className = "budget-value locked";
-    desc.textContent = t("xBudgetLocked", { time });
+    desc.textContent = t("xBudgetLocked", { time: hhmm(b.lockedUntil) }) + "\n" + newsLine;
   } else {
     value.textContent = t("xCounter", { n: b.count || 0, max: X_BUDGET });
     value.className = "budget-value";
-    desc.textContent = t("xBudgetDesc", { max: X_BUDGET });
+    desc.textContent = t("xBudgetDesc", { max: X_BUDGET }) + "\n" + newsLine;
   }
 }
-chrome.storage.local.get({ xBudget: null }, (r) => {
+chrome.storage.local.get({ xBudget: null, xNews: null }, (r) => {
   xBudget = r.xBudget;
+  xNews = r.xNews;
   renderXBudget();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes.xBudget) return;
-  xBudget = changes.xBudget.newValue;
+  if (area !== "local" || (!changes.xBudget && !changes.xNews)) return;
+  if (changes.xBudget) xBudget = changes.xBudget.newValue;
+  if (changes.xNews) xNews = changes.xNews.newValue;
   renderXBudget();
 });
 doomntI18n.onChange(renderXBudget);

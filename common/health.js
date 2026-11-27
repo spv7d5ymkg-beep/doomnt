@@ -122,15 +122,30 @@
     },
 
     x() {
-      if (location.pathname !== "/home") return {};
+      const p = path();
       const col = document.querySelector('[data-testid="primaryColumn"]');
+      // 對話框（發文、看圖）開著時網址會變，底下的頁面不一定是網址說的那一頁：不檢查
+      if (document.querySelector('[aria-modal="true"]')) return {};
+      // Explore：搜尋框、分頁列（nav）、內容（section）都找得到（收起「顯示趨勢」靠它們）
+      if (/^\/explore(\/|$)/.test(p)) {
+        return {
+          xExplore:
+            !!col &&
+            !!col.querySelector('[data-testid="SearchBox_Search_Input"]') &&
+            !!col.querySelector('nav[role="navigation"]') &&
+            !!col.querySelector("section"),
+        };
+      }
+      // 新聞故事頁：分頁列（nav）找得到（收起貼文、封鎖畫面靠它）
+      if (/^\/i\/trending\/\d+/.test(p)) return { xStory: !!document.querySelector("[data-xc-story]") };
+      if (p !== "/home") return {};
       const list = col && [...col.querySelectorAll('[role="tablist"]')].find((l) => l.querySelector('[role="tab"]'));
       const tabs = list ? q('[role="tab"]', list) : [];
       // 額度用完時「為你推薦」的時間軸本來就藏著
       const blockedNow =
         root.classList.contains("xc-blocked") &&
         !root.classList.contains("xc-tab-following") &&
-        !root.classList.contains("xc-tab-other");
+        !root.classList.contains("xc-tab-list");
       const articles = col ? q('section [data-testid="cellInnerDiv"] article[data-testid="tweet"]', col) : [];
       const hasId = (a) =>
         q("time", a).some((tm) => !tm.closest('div[role="link"]') && /\/status\/\d+/.test(tm.closest("a")?.getAttribute("href") || ""));

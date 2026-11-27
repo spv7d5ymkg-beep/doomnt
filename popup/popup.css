@@ -306,6 +306,9 @@ select:focus-visible {
 .row.static {
   cursor: default;
 }
+#xBudgetDesc {
+  white-space: pre-line;
+}
 .budget-value {
   flex: none;
   font-weight: 600;

@@ -1,39 +1,74 @@
 /* X（x.com）：class 由 x/content.js 加在 <html> 上
-   xc-home：在 /home；xc-tab-foryou／xc-tab-following／xc-tab-other：目前選的分頁；xc-blocked：「為你推薦」額度用完
+   xc-home：在 /home；xc-tab-foryou／xc-tab-following／xc-tab-list／xc-tab-curated：首頁目前選的分頁；
+   xc-trend：趨勢的貼文頁；xc-story：新聞故事頁；xc-explore：Explore；xc-blocked：共用額度用完
    顏色：--xc-fg、--xc-bg 是 X 目前主題的前景、背景色（content.js 從 <body> 讀來），灰色是 X 自己的次要文字色 */
 
-/* ========== 「為你推薦」額度用完：整條時間軸蓋掉 ========== */
-/* 還沒認出分頁之前也先藏（整頁載入時預設的分頁通常是「為你推薦」，不讓貼文先閃一下）；
-   「追蹤中」和釘選的列表照常顯示 */
-html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-other) [data-testid="primaryColumn"] section > div:not(#xc-block) {
-  display: none !important;
+/* ========== 共用額度用完：算額度的地方一起蓋掉 ========== */
+/* 藏貼文清單一律用「高度 0 + 裁切」，不用 display: none：
+   display: none 會讓每一格的高度變成 0，X 的虛擬清單以為畫面還沒填滿，就一直載入、畫新的貼文，頁面會卡住（2026-11-27 在故事頁遇到）。
+   裁切時每一格還保有真實高度，X 不會去補；頁面也捲不下去，就不會再往下載入。裁切範圍外的貼文 IntersectionObserver 也看不到，不會被算進額度 */
+/* 首頁：為你推薦、X 策劃的主題時間軸。還沒認出分頁之前也先藏（整頁載入時預設的分頁通常是「為你推薦」，不讓貼文先閃一下）；
+   「追蹤中」和自己的列表照常顯示 */
+html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section > div:not(#xc-block),
+html.xc-trend.xc-blocked [data-testid="primaryColumn"] section > div:not(#xc-block),
+html.xc-explore-closed [data-testid="primaryColumn"] section,
+html.xc-explore-closed [data-xc-explore] > :not(:first-child):not(.xc-own),
+html.xc-story-closed [data-xc-story] > nav ~ :not(.xc-own),
+html.xc-story.xc-blocked [data-xc-story] > nav ~ :not(.xc-own),
+html.xc-story-capped [data-xc-story] > :not(:first-child):not(.xc-own) {
+  height: 0 !important;
+  min-height: 0 !important;
+  overflow: clip !important;
+  visibility: hidden !important;
 }
 /* 上方的「有新貼文」浮動提示（頭像＋箭頭）：封鎖時點了也沒東西看，一起藏起來 */
-html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-other) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
+html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
   display: none !important;
 }
-#xc-block {
+#xc-block,
+#xc-news-block {
   padding: 64px 24px;
 }
+.xc-show-posts #xc-block {
+  padding: 40px 24px 56px;
+}
 #xc-block .xc-card,
+#xc-news-block .xc-card,
 .xc-caughtup {
   max-width: 400px;
   margin: 0 auto;
   text-align: center;
 }
 #xc-block .xc-title,
+#xc-news-block .xc-title,
 .xc-caughtup .xc-title {
   font: 700 20px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
   color: var(--xc-fg, #0f1419);
 }
 #xc-block .xc-desc,
+#xc-news-block .xc-desc,
 .xc-caughtup .xc-desc {
   margin-top: 8px;
   font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
   color: rgb(113, 118, 123);
 }
 
-/* 計數器：「12 / 30」，上方分頁列的右端（left、top 由 content.js 設定） */
+/* 封鎖畫面上的「閱讀頭條（剩 N 則）」連結 */
+#xc-block .xc-link {
+  display: inline-block;
+  margin-top: 20px;
+  color: rgb(29, 155, 240);
+  font: 700 15px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  text-decoration: none;
+}
+#xc-block .xc-link:hover {
+  text-decoration: underline;
+}
+html.xc-classic #xc-block .xc-link {
+  color: rgb(29, 161, 242);
+}
+
+/* 計數器：「12 / 50」，首頁在上方分頁列的右端，其他頁面在中間那欄下方（left、top 由 content.js 設定） */
 #xc-counter {
   position: fixed;
   z-index: 10;
@@ -135,5 +170,82 @@ html.xc-classic #xc-counter {
 }
 html.xc-classic #xc-counter,
 html.xc-classic .xc-caughtup button {
+  border-color: rgb(56, 68, 77);
+}
+
+/* ========== Explore：只留搜尋框，其餘收在「顯示趨勢」後面（content.js 的 renderExplore） ========== */
+html.xc-explore-closed [data-testid="primaryColumn"] nav[role="navigation"] {
+  display: none !important;
+}
+/* 展開後：只留趨勢和新聞，推廣卡（例如 Global Trending）、推薦帳號和區塊標題等其他格子都藏起來
+   （區塊標題分不出是「Today's News」還是「推薦追蹤」，只留前者要比對文字，所以一起藏，變成單純的標題清單） */
+html.xc-explore [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not(:has([data-testid="trend"])) > * {
+  display: none !important;
+}
+
+/* ========== 趨勢和新聞只留標題（Explore 和右側欄） ========== */
+/* 趨勢（有「⋯」）：[data-testid="trend"] > div > [排名・分類, 標題（dir）, ⋯, 有時還有發文數] → 只留第一個 dir（標題） */
+[data-testid="trend"]:has([data-testid="caret"]) > div > :not([dir]),
+[data-testid="trend"]:has([data-testid="caret"]) > div > [dir] ~ * {
+  display: none !important;
+}
+/* 新聞（沒有「⋯」）：[data-testid="trend"] > div > div > [文字（標題 dir + 頭像・時間・發文數）, 縮圖] */
+[data-testid="trend"]:not(:has([data-testid="caret"])) > div > div > :not(:first-child),
+[data-testid="trend"]:not(:has([data-testid="caret"])) > div > div > :first-child > :not([dir]) {
+  display: none !important;
+}
+/* 右側欄的新聞：[news_sidebar_article_…] > div > div > [標題（dir）, 頭像・時間・發文數] */
+[data-testid^="news_sidebar_article"] > div > div > [dir] ~ * {
+  display: none !important;
+}
+
+/* ========== 右側欄：新聞和趨勢收在「顯示趨勢」後面（content.js 的 renderSidebar） ========== */
+html.xc-side-closed [data-xc-sidebox],
+html.xc-side-closed [data-testid="sidebarColumn"] section:has([data-testid="trend"]) {
+  display: none !important;
+}
+
+/* ========== 新聞故事頁（content.js 的 renderStory） ========== */
+/* 還沒按「顯示貼文」、或共用額度用完：nav（熱門／最新）和貼文清單收起來 */
+/* 貼文清單本身在上面「共用額度用完」那一段一起裁掉；這個時段的新聞已經看完時，工具列以外（摘要、分頁、貼文）都換成封鎖畫面 */
+html.xc-story-closed [data-xc-story] > nav,
+html.xc-story.xc-blocked [data-xc-story] > nav {
+  display: none !important;
+}
+.xc-show-posts.xc-has-block > button {
+  display: none;
+}
+
+/* 「顯示趨勢」「顯示貼文」按鈕 */
+.xc-show-trending,
+.xc-show-posts {
+  padding: 16px;
+  text-align: center;
+}
+.xc-side-trending {
+  margin-bottom: 16px;
+  padding: 0;
+}
+.xc-show-trending button,
+.xc-show-posts > button {
+  width: 100%;
+  max-width: 400px;
+  padding: 10px 16px;
+  border: 1px solid rgba(113, 118, 123, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xc-fg, #0f1419);
+  font: 700 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  cursor: pointer;
+}
+.xc-side-trending button {
+  max-width: none;
+}
+.xc-show-trending button:hover,
+.xc-show-posts > button:hover {
+  background: rgba(113, 118, 123, 0.12);
+}
+html.xc-classic .xc-show-trending button,
+html.xc-classic .xc-show-posts > button {
   border-color: rgb(56, 68, 77);
 }

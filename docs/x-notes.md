@@ -17,6 +17,31 @@
     `position: absolute` + `transform: translateY(…)`。**DOM 順序就是畫面順序。**
   - 虛擬清單：捲動時離畫面遠的格子會被拿掉、再放回來。
 - 上方「有新貼文」浮動提示：`[role="status"]` 裡的 `button`，內容有 `[data-testid="pillLabel"]`。
+- 首頁釘選的分頁（2026-11-27 量：釘了主題「Politics」和列表「Official NVIDIA」）：分頁本身、時間軸內容、
+  頁面裡的初始資料（`<script>`）、`history.state`、localStorage、分頁附近的 React 屬性**全部一樣**，網址也都是 `/home`。
+  唯一的差別：**主題分頁被選取時名稱前面有一個 `<svg>` 圖示，列表沒有**（為你推薦、追蹤中被選取時也沒有）。
+  只看到各一個樣本。列表自己的頁面是 `/i/lists/<id>`。
+- 對話框：發文（`/compose/post`）、看圖（`/status/<id>/photo/1`）等開著時網址會變，但底下原本的頁面還在；
+  對話框是 `[aria-modal="true"]`（`role="dialog"`）。
+
+## 1b. Explore、趨勢、新聞
+
+- Explore：`/explore`、`/explore/tabs/for_you|trending|news|sports|entertainment`。分頁是**連結**（`a[role="tab"][href]`），
+  不像首頁的分頁。版面：容器 > [上方固定區（搜尋框 `SearchBox_Search_Input` + `nav[role="navigation"]` 分頁列）, 空 div, 內容（`section`）]。
+- 各分頁裡只有新聞和趨勢，**沒有貼文清單**（2026-11-27 每個分頁捲 6 次，貼文 0 則）。
+  Trending 分頁最上面有一張「Global Trending」推廣卡（有圖的格子），接著 30 個趨勢；Explore 分頁是 3 則新聞 + 6 個趨勢。
+- 新聞和趨勢都是 `[data-testid="trend"]`（`div role="link"`，**沒有 href**）：
+  - 趨勢有「⋯」（`[data-testid="caret"]`）：`trend > div > [排名・分類, 標題 div[dir]（粗體）, ⋯, 有時還有發文數]`。
+  - 新聞沒有「⋯」：`trend > div > div > [文字（標題 div[dir] + 頭像・時間・發文數）, 縮圖]`。
+- 點趨勢 → 搜尋頁 `/search?q=…&src=trend_click&vertical=trends`；下方分頁（熱門、最新、使用者、媒體、列表）的連結都保留 `src=trend_click`。
+  自己打字搜尋的 src 不同。
+- 點新聞 → `/i/trending/<id>`：容器 > [工具列, 空 div, 摘要（標題、更新時間、Grok 摘要、X 自己的「Grok 可能出錯」說明）, 空 div,
+  `nav[role="navigation"]`（熱門／最新，連結）, 貼文清單（`section`）]。
+- 右側欄（`[data-testid="sidebarColumn"]`）：「Today's News」= `[data-testid="news_sidebar"]` 的父元素（圓角框），每則是
+  `[data-testid^="news_sidebar_article_"]`（`div role="link"` > div > div > [標題 div[dir], 頭像・時間]）；
+  「What's happening」= 含 `[data-testid="trend"]` 的 `section` 的父元素。兩個框在同一個父元素下，新聞在前。
+  **各頁面不一樣**：通知頁只有趨勢，Explore 只有新聞，首頁兩個都有。
+- 搜尋框的建議清單（`[role="listbox"]`）沒有 `trend`，不受「只留標題」影響。
 
 ## 2. 貼文
 
@@ -32,14 +57,27 @@
 
 - 計算「看到」：IntersectionObserver（多個 threshold），至少 50% 在畫面裡、或是佔了半個畫面以上（很長的貼文）、停留 1 秒。
   每次掃描時新的 article 才 observe，已經不在頁面上的 unobserve。
+- 「在哪裡」（currentSurface）：首頁為你推薦／主題／追蹤中／列表、趨勢貼文頁、新聞故事頁、Explore。
+  共用額度算為你推薦、主題、趨勢貼文、故事頁（按了「顯示貼文」以後）。對話框開著時沿用開之前的網址，而且不算。
 - 額度狀態 `chrome.storage.local.xBudget`，所有分頁共用；`localStorage.doomntXLockedUntil` 讓整頁載入時一開始就蓋住（不閃）。
-- 封鎖：CSS 藏掉 `section > div`（整個時間軸容器，X 也就不會再載入），`#xc-block` 加在 section 最後面。
+- 新聞上限 `chrome.storage.local.xNews = { windowStart, ids }`；同一則在同一個時段只算一次；用完時 `localStorage.doomntXNewsFull`。
+- 封鎖：時間軸容器（`section > div`）**用「高度 0 + overflow: clip + visibility: hidden」藏，不能用 display: none**：
+  display: none 讓每一格高度變 0，X 的虛擬清單以為畫面沒填滿，一直載入、畫新貼文，頁面會卡住（故事頁凍結 45 秒）。
+  裁切時格子還有真實高度，X 不會補；頁面捲不下去也不會再載入；裁切範圍外 IntersectionObserver 看不到，不會算進額度。
+  `#xc-block` 加在 section 最後面（故事頁放在自己的「顯示貼文」那一格裡）。上面的「閱讀頭條」連結會在 sessionStorage 留標記，
+  Explore 載入時直接展開。
+- Explore 收起：藏 `nav` 和內容；展開後「只留標題」是全站的 CSS（Explore 和右側欄），非新聞／趨勢的格子藏內容，
+  第 10 個趨勢以後用跟紅線一樣的裁切。從 Explore 點進新聞或趨勢再回來維持展開，去其他頁面才收起。
 - 紅線：`[data-xc-line]::before`。紅線以下不能只藏格子（絕對定位，會留下一大片空白），改成把容器高度裁到紅線那一格
   （`[data-xc-cut]`，高度用 `--xc-cut`，`min-height: 0`、`overflow: clip`）。捲到底時 X 只會多載入一兩格。
   **不能用 `overflow: hidden`**：容器會變成可捲動的區域，`scrollIntoView`（X 的鍵盤導覽、捲動還原）會捲動容器裡面，
   紅線以下的貼文就被捲進畫面。
 - 計數器、封鎖畫面、「你已經看完了」都是自己的元素；放進 X 的元件（section、cellInnerDiv）時只 append，不改 X 自己的子元素。
 - 文字顏色：從 `<body>` 讀前景、背景色（X 的「顯示」設定有三種背景），寫到 `--xc-fg`、`--xc-bg`。
+- 計數器：首頁放在分頁列右端，但釘選了分頁時最後一個分頁的名字會延伸到右端（4 個分頁時「Official NVIDIA」到 x=622，
+  計數器會從 584 開始）；放不下、或其他頁面，就放在中間那欄下方正中間。
+- 2026-11-27～28 在真實頁面測過（額度、冷卻、新聞上限、時段暫時改小）：故事頁＋趨勢＋為你推薦共用計數、一起封鎖、
+  另一個分頁同步、冷卻和新聞時段到了自動解開、列表和追蹤中封鎖時照常、白底模式下自己的按鈕。
 
 ## 3b. 外觀開關（舊 Twitter 主題、Twemoji）
 
@@ -68,6 +106,9 @@
 - `xTabs`：分頁列有兩個以上分頁、有一個是選取的。
 - `xTimeline`：時間軸有貼文（「為你推薦」被封鎖時不檢查）。剛載入時偶爾會因為還在載入而失敗一次。
 - `xPostId`：多數貼文讀得到自己的 ID。
+- `xExplore`：Explore 的搜尋框、分頁列（nav）、內容（section）都找得到。
+- `xStory`：新聞故事頁找得到分頁列（nav），有標上 `data-xc-story`。
+- 對話框開著時不檢查（網址不代表底下的頁面）。
 
 ## 5. 如果 X 改版，先檢查這些
 
@@ -75,3 +116,9 @@
 - `section` 底下的結構和 `[data-testid="cellInnerDiv"]` 的絕對定位（紅線的裁切靠 translateY）
 - `article[data-testid="tweet"]`、時間連結 `/status/<id>`、引用貼文的 `div[role="link"]`
 - `[data-testid="pillLabel"]`（新貼文提示）
+- 主題分頁被選取時的 `<svg>` 圖示（分辨主題和列表）
+- `/search?…src=trend_click`、`/i/trending/<id>`、Explore 的 `nav[role="navigation"]` + `section`
+- `[data-testid="trend"]`、`[data-testid="caret"]`、新聞和趨勢內部的層數（只留標題的 CSS 靠固定的層數）
+- `[data-testid="news_sidebar"]`、`news_sidebar_article_…`、`[data-testid="sidebarColumn"]`
+- `[aria-modal="true"]`（對話框）
+- 沒辦法測過：窄視窗（右側欄消失、手機版下方導覽列）、白底和 Dim 模式下自己的按鈕顏色、推廣貼文
