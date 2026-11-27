@@ -66,6 +66,12 @@
   按了會在最上面放一批新貼文，額度用完時它們都沒算過，清單從最上面切掉、看過的全部不見。所以在算額度的首頁分頁一律藏起來，
   換成自己的 `#xc-more-top`：用完時倒數（按不下去），冷卻結束後「載入 50 則新貼文」= 點 X 的按鈕 + 左側「首頁」連結
   （`AppTabBar_Home_Link`，在首頁時點它會捲回最上面並載入新貼文）+ 捲到最上面。清單底部「這一輪看完了」也有同一顆倒數。
+- 這一輪看過的貼文副本（`chrome.storage.local.xRead`）：X 的「為你推薦」每次重新整理都給新的貼文，看過的不會再出現，
+  所以每算一則就存一份（作者 `User-Name` 第一個連結、帳號從它的 href、頭像 `Tweet-User-Avatar img`、`time[datetime]`、
+  `tweetText`、`tweetPhoto img`、影片 `videoComponent`/`videoPlayer` 的封面、`card.wrapper` 的圖和標題、
+  引用的貼文 `div[role="link"]`、`socialContext`；都排除引用的貼文裡面的）。截斷的那一格先畫副本卡片（`.xc-read`），
+  這一頁清單裡出現過的不重複畫。文字用 **textContent**：X 的 @提及包在區塊元素裡，innerText 會在前後斷行。
+  長貼文存到的是 X 已經截短的版本（「顯示更多」之前），點卡片打開原文。新的一輪算第 1 則時清掉。
 - 「在哪裡」（currentSurface）：首頁為你推薦／主題／追蹤中／列表、趨勢貼文頁、新聞故事頁、Explore。
   共用額度算為你推薦、主題、趨勢貼文、故事頁（按了「顯示貼文」以後）。對話框開著時沿用開之前的網址，而且不算。
 - 額度狀態 `chrome.storage.local.xBudget`，所有分頁共用；`localStorage.doomntXLockedUntil` 讓整頁載入時一開始就蓋住（不閃）。

@@ -17,8 +17,9 @@ html.xc-story-capped [data-xc-story] > :not(:first-child):not(.xc-own) {
   visibility: hidden !important;
 }
 /* ========== 共用額度：第 50 則以後不顯示（content.js 的 limitFeed） ========== */
-/* 清單在第一則「這一輪沒算過」的貼文那裡切掉（[data-xc-cut]），那一格（[data-xc-limit]）只顯示「這一輪看完了」 */
-[data-xc-limit] > :not(#xc-block) {
+/* 清單在第一則「這一輪沒算過」的貼文那裡切掉（[data-xc-cut]），那一格（[data-xc-limit]）換成
+   這一輪看過、但現在不在清單上的貼文副本（.xc-read）和「這一輪看完了」（#xc-block） */
+[data-xc-limit] > :not(.xc-own) {
   display: none !important;
 }
 /* 額度用完時，還沒被 content.js 判斷過的格子先不顯示（保留高度，不用 display: none），不讓沒算過的新貼文先閃一下。
@@ -296,4 +297,151 @@ html.xc-classic #xc-more-top {
 }
 html.xc-classic #xc-more-top:disabled {
   background: rgb(56, 68, 77);
+}
+
+/* ========== 這一輪看過的貼文副本（content.js 的 renderRead） ========== */
+/* 樣子仿照 X 的貼文：頭像、名稱、時間、內文、圖片、連結預覽、引用的貼文；整張卡片連到原本的貼文頁 */
+.xc-read {
+  font: 400 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  color: var(--xc-fg, #0f1419);
+}
+.xc-read-title {
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(113, 118, 123, 0.3);
+  color: rgb(113, 118, 123);
+  font-size: 13px;
+  font-weight: 700;
+}
+.xc-read-post {
+  display: block;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(113, 118, 123, 0.3);
+  color: inherit;
+  text-decoration: none;
+}
+.xc-read-post:hover {
+  background: rgba(113, 118, 123, 0.06);
+}
+.xc-read-social {
+  margin: 0 0 4px 52px;
+  color: rgb(113, 118, 123);
+  font-size: 13px;
+  font-weight: 700;
+}
+.xc-read-row {
+  display: flex;
+  gap: 12px;
+}
+.xc-read-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgba(113, 118, 123, 0.2);
+}
+.xc-read-body {
+  flex: 1;
+  min-width: 0;
+}
+.xc-read-head {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.xc-read-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+.xc-read-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgb(113, 118, 123);
+}
+.xc-read-text {
+  margin-top: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.xc-read-media {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(113, 118, 123, 0.3);
+  border-radius: 16px;
+}
+.xc-read-media.xc-n1 {
+  grid-template-columns: 1fr;
+}
+.xc-read-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 510px;
+  object-fit: cover;
+}
+.xc-read-media:not(.xc-n1) img {
+  aspect-ratio: 1;
+}
+.xc-read-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 24px;
+  line-height: 56px;
+  text-align: center;
+}
+.xc-read-card,
+.xc-read-quote {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(113, 118, 123, 0.3);
+  border-radius: 16px;
+}
+.xc-read-card img {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+}
+.xc-read-card-title {
+  padding: 8px 12px;
+  color: rgb(113, 118, 123);
+  font-size: 14px;
+}
+.xc-read-quote {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.xc-read-quote-img {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  margin-top: 8px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+html.xc-classic .xc-read-title,
+html.xc-classic .xc-read-post,
+html.xc-classic .xc-read-media,
+html.xc-classic .xc-read-card,
+html.xc-classic .xc-read-quote {
+  border-color: rgb(56, 68, 77);
+}
+html.xc-classic .xc-read-title,
+html.xc-classic .xc-read-social,
+html.xc-classic .xc-read-meta,
+html.xc-classic .xc-read-card-title {
+  color: rgb(136, 153, 166);
 }

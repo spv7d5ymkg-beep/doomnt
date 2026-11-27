@@ -43,6 +43,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 
 - Algorithmic posts share one budget: once 50 posts have loaded across For You, pinned X topic timelines, posts under a trend and posts under a news story, no new posts show for 2 hours (the loaded ones stay readable) and the end of the feed says when new posts return. There is no way to unlock early
 - A post counts as soon as it loads, however fast you scroll; the same post never counts twice, reposts count, promoted posts and Who to follow don't
+- Posts you've seen this round are saved: after a refresh X serves new posts, so once the budget is used the feed stops with this round's posts listed in order; click one to open it
 - X's "Show N posts" button is replaced by a Doomn't countdown button: it shows how long until the next batch, then "Load 50 new posts" loads it
 - The budget also starts over after 2 hours away from those feeds; a "12 / 50" counter shows while you're on them
 - Following, your pinned Lists, search, notifications, messages and post pages keep working during the pause; the pause screen links to the headlines

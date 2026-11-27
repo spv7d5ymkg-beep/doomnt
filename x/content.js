@@ -159,8 +159,9 @@
 
   // ---------- 讀取設定，並跟著其他分頁的變動 ----------
   try {
-    chrome.storage.local.get({ xBudget: null, xFollowing: null, xNews: null }, (r) => {
+    chrome.storage.local.get({ xBudget: null, xFollowing: null, xNews: null, xRead: null }, (r) => {
       if (chrome.runtime.lastError) return;
+      readPosts = normRead(r.xRead);
       budget = normBudget(r.xBudget, Date.now());
       following = normFollowing(r.xFollowing);
       news = normNews(r.xNews, Date.now());
@@ -179,6 +180,7 @@
         news = normNews(changes.xNews.newValue, Date.now());
         update();
       }
+      if (changes.xRead && !readDirty) readPosts = normRead(changes.xRead.newValue);
       if (changes.xFollowing && !followingDirty) following = normFollowing(changes.xFollowing.newValue);
     });
   } catch {
@@ -319,8 +321,81 @@
   //   - 額度用完後，清單在第一則「沒算過」的貼文那裡切掉（跟紅線一樣的裁切），那一格換成「這一輪看完了」；
   //     不能一則一則藏：藏掉的格子高度變 0，X 會一直載入（見 style.css 的說明）。
   //   - 推廣貼文、推薦追蹤等沒有 ID 的格子不算也不擋。
+  // ---------- 這一輪看過的貼文的副本（chrome.storage.local 的 xRead） ----------
+  // X 的「為你推薦」每次重新整理都給一批新的貼文，看過的不會再出現；額度用完、清單被切掉時，
+  // 要讓這一輪看過的照樣讀得到，只能自己存一份：每算一則就把內容存下來（作者、頭像、時間、文字、圖片、影片封面、連結預覽、引用的貼文），
+  // 在切掉的那一格依原本的順序畫出來（renderRead）。新的一輪開始（算第 1 則時）就清掉。只存文字和圖片網址，50 則大約 100 KB。
+  let readPosts = []; // [{ id, name, handle, avatar, time, text, social, photos: [], video, card: {img, href, title}, quote: {...} }]
+  let readDirty = false;
+  let readTimer = 0;
+  function normRead(r) {
+    return r && Array.isArray(r.posts) ? r.posts.filter((p) => p && p.id) : [];
+  }
+  function saveReadSoon() {
+    readDirty = true;
+    if (readTimer) return;
+    readTimer = setTimeout(() => {
+      readTimer = 0;
+      readDirty = false;
+      store({ xRead: { posts: readPosts } });
+    }, 1000);
+  }
+  // 一則貼文裡「它自己的」部分（不在引用的貼文 div[role="link"] 裡）
+  const own = (art, sel) => [...art.querySelectorAll(sel)].filter((el) => !el.closest('div[role="link"]'));
+  function copyPost(art, id) {
+    const un = own(art, '[data-testid="User-Name"]')[0];
+    const nameLink = un && un.querySelector('a[href^="/"]');
+    const handle = nameLink ? nameLink.getAttribute("href").slice(1).split("/")[0] : "";
+    const img = (el) => (el && el.getAttribute("src")) || "";
+    const text = own(art, '[data-testid="tweetText"]')[0];
+    const social = art.querySelector('[data-testid="socialContext"]');
+    const video = own(art, '[data-testid="videoComponent"], [data-testid="videoPlayer"]')[0];
+    const card = own(art, '[data-testid="card.wrapper"]')[0];
+    const quoteName = [...art.querySelectorAll('div[role="link"] [data-testid="User-Name"]')][0];
+    const quote = quoteName && quoteName.closest('div[role="link"]');
+    const post = {
+      id,
+      handle,
+      name: nameLink ? nameLink.innerText.trim() : handle,
+      avatar: img(own(art, '[data-testid="Tweet-User-Avatar"] img')[0]),
+      time: (own(art, "time")[0] || {}).dateTime || "",
+      social: social ? social.innerText.trim() : "",
+      // textContent，不用 innerText：X 的 @提及包在區塊元素裡，innerText 會在前後斷行；貼文本身的換行是文字裡的 \n，照樣保留
+      text: text ? text.textContent : "",
+      photos: own(art, '[data-testid="tweetPhoto"] img').map(img).filter(Boolean).slice(0, 4),
+      video: video ? (video.querySelector("video") || {}).poster || img(video.querySelector("img")) : "",
+    };
+    if (card) {
+      const a = card.querySelector("a[href]");
+      post.card = {
+        img: img(card.querySelector("img")),
+        href: a ? a.getAttribute("href") : "",
+        title: [...card.querySelectorAll("span")].map((sp) => sp.textContent.trim()).filter(Boolean).slice(0, 2).join(" · "),
+      };
+    }
+    if (quote) {
+      const lines = quoteName.innerText.split("\n").map((x) => x.trim()).filter(Boolean);
+      const qt = quote.querySelector('[data-testid="tweetText"]');
+      post.quote = {
+        name: lines[0] || "",
+        handle: (lines.find((x) => x.startsWith("@")) || "").slice(1),
+        text: qt ? qt.textContent : "",
+        photo: img(quote.querySelector('[data-testid="tweetPhoto"] img')),
+      };
+    }
+    return post;
+  }
+
   let limitId = null; // 目前切在哪一則（貼文 ID）
+  // 這一頁清單裡（切掉的地方以上）出現過的貼文：副本裡這些不用再畫一次（虛擬清單捲走的也算）
+  let liveIds = new Set();
+  let liveKey = "";
   function limitFeed(section, counted) {
+    const key = location.pathname + "|" + currentSurface();
+    if (key !== liveKey) {
+      liveKey = key;
+      liveIds = new Set();
+    }
     if (!counted || !section || !budget) {
       limitId = null;
       return null;
@@ -345,6 +420,13 @@
           limitId = id;
           break;
         }
+        if (budget.count === 0) readPosts = []; // 新的一輪：上一輪的副本不要了
+        try {
+          readPosts.push(copyPost(art, id));
+        } catch (err) {
+          console.error("[Doomn't] copyPost", err);
+        }
+        saveReadSoon();
         budget.ids.push(id);
         if (budget.ids.length > COUNTED_ID_CAP) budget.ids.splice(0, budget.ids.length - COUNTED_ID_CAP);
         budget.count++;
@@ -352,6 +434,7 @@
         if (budget.count >= BUDGET) budget.lockedUntil = now + COOLDOWN_MS;
         changed = true;
       }
+      if (id) liveIds.add(id);
       // 已經判斷過、可以顯示的格子（額度用完時，還沒判斷的格子先不顯示，見 style.css）
       const ok = id || "-";
       if (cell.getAttribute("data-xc-ok") !== ok) cell.setAttribute("data-xc-ok", ok);
@@ -420,6 +503,7 @@
         if (counter.style.top !== top) counter.style.top = top;
       }
     }
+    renderRead(cut);
     const where = cut;
     if (where) {
       if (!block) {
@@ -436,7 +520,7 @@
           } catch {}
         });
       }
-      if (block.parentElement !== where) where.appendChild(block);
+      if (block.parentElement !== where || block.nextSibling) where.appendChild(block);
       setText(block.querySelector(".xc-title"), t("xBlockTitle"));
       setText(block.querySelector(".xc-desc"), t("xBlockDesc", { max: BUDGET, time: timeText(budget.lockedUntil) }));
       setText(block.querySelector(".xc-link"), t("xHeadlinesLink", { n: newsLeft() }));
@@ -444,6 +528,90 @@
       setText(block.querySelector(".xc-more"), t("xMoreIn", { max: BUDGET, time: countdown(budget.lockedUntil) }));
     } else if (block && block.parentElement) block.remove();
     renderMore(surf);
+  }
+
+  // ---------- 在切掉的那一格畫出這一輪看過、但現在不在清單上的貼文 ----------
+  let readBox = null;
+  let readSig = "";
+  function renderRead(cut) {
+    const posts = cut ? readPosts.filter((p) => !liveIds.has(p.id)) : [];
+    if (!posts.length) {
+      if (readBox && readBox.parentElement) readBox.remove();
+      readSig = "";
+      return;
+    }
+    if (!readBox) {
+      readBox = document.createElement("div");
+      readBox.className = "xc-own xc-read";
+      readBox.addEventListener("click", (e) => e.stopPropagation()); // 不要觸發 X 那一格原本的點擊（打開貼文）
+    }
+    const sig = doomntI18n.lang + "|" + posts.map((p) => p.id).join(",");
+    if (sig !== readSig) {
+      readSig = sig;
+      readBox.replaceChildren(readHeader(posts.length), ...posts.map(readCard));
+    }
+    if (readBox.parentElement !== cut) cut.insertBefore(readBox, cut.firstChild);
+  }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+  function readHeader(n) {
+    return el("div", "xc-read-title", t("xReadTitle", { n }));
+  }
+  function readImg(src, cls) {
+    const i = el("img", cls);
+    i.src = src;
+    i.loading = "lazy";
+    i.alt = "";
+    return i;
+  }
+  function ago(iso) {
+    const ms = Date.now() - Date.parse(iso);
+    if (!(ms >= 0)) return "";
+    const m = Math.floor(ms / 60000);
+    if (m < 60) return t("xAgoM", { n: Math.max(1, m) });
+    const h = Math.floor(m / 60);
+    if (h < 24) return t("xAgoH", { n: h });
+    return new Date(iso).toLocaleDateString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", { month: "short", day: "numeric" });
+  }
+  function readCard(p) {
+    const a = el("a", "xc-read-post");
+    a.href = "/" + p.handle + "/status/" + p.id;
+    if (p.social) a.appendChild(el("div", "xc-read-social", p.social));
+    const row = el("div", "xc-read-row");
+    row.appendChild(p.avatar ? readImg(p.avatar, "xc-read-avatar") : el("div", "xc-read-avatar"));
+    const body = el("div", "xc-read-body");
+    const head = el("div", "xc-read-head");
+    head.append(el("span", "xc-read-name", p.name), el("span", "xc-read-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
+    body.appendChild(head);
+    if (p.text) body.appendChild(el("div", "xc-read-text", p.text));
+    const media = p.photos && p.photos.length ? p.photos : p.video ? [p.video] : [];
+    if (media.length) {
+      const grid = el("div", "xc-read-media xc-n" + media.length);
+      for (const src of media) grid.appendChild(readImg(src));
+      if (p.video) grid.appendChild(el("div", "xc-read-play", "▶"));
+      body.appendChild(grid);
+    }
+    if (p.card && (p.card.img || p.card.title)) {
+      const c = el("div", "xc-read-card");
+      if (p.card.img) c.appendChild(readImg(p.card.img));
+      if (p.card.title) c.appendChild(el("div", "xc-read-card-title", p.card.title));
+      body.appendChild(c);
+    }
+    if (p.quote) {
+      const q = el("div", "xc-read-quote");
+      q.appendChild(el("div", "xc-read-head", ""));
+      q.firstChild.append(el("span", "xc-read-name", p.quote.name), el("span", "xc-read-meta", p.quote.handle ? "@" + p.quote.handle : ""));
+      if (p.quote.text) q.appendChild(el("div", "xc-read-text", p.quote.text));
+      if (p.quote.photo) q.appendChild(readImg(p.quote.photo, "xc-read-quote-img"));
+      body.appendChild(q);
+    }
+    row.appendChild(body);
+    a.appendChild(row);
+    return a;
   }
 
   // ---------- 取代 X 的「顯示 N 則新貼文」按鈕 ----------
