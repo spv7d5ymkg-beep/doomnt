@@ -29,6 +29,11 @@ html.xc-trend.xc-blocked [data-testid="primaryColumn"] section [data-testid="cel
 html.xc-story.xc-blocked [data-xc-story] section [data-testid="cellInnerDiv"]:not([data-xc-ok]):not([data-xc-limit]) {
   visibility: hidden !important;
 }
+/* X 清單最上面那一格「顯示 N 則貼文」（cellInnerDiv 裡只有一個 button，沒有貼文、沒有任何 data-testid）：
+   按了會把清單換成一批新貼文，看過的全部不見。在算額度的首頁分頁藏起來（藏格子的內容，格子剩 0 高，只有一格不會讓 X 一直載入） */
+html.xc-home:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not(:has(article, [data-testid])):has(button[role="button"]) > * {
+  display: none !important;
+}
 /* X 上方的「顯示 N 則新貼文」浮動按鈕（頭像＋箭頭）：在算額度的首頁分頁一律藏起來，改用 Doomn't 自己的按鈕（content.js 的 renderMore）。
    按了它會在最上面放一批新貼文；額度用完時它們都沒算過，清單從最上面切掉，看過的貼文全部不見 */
 html.xc-home:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {

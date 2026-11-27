@@ -245,6 +245,18 @@
     return tabEl.querySelector("svg") ? "curated" : "list";
   }
 
+  // 清單裡的格子，依畫面上的位置（translateY）由上往下排。
+  // 不能直接用 DOM 順序：X 在最上面插入新格子（例如「顯示 N 則貼文」）時會放在 DOM 的最後面，只靠 translateY 排到最上面（2026-11-28 量到）
+  function cellTop(cell) {
+    const m = cell.style.transform.match(/translateY\(([-\d.]+)px\)/);
+    return m ? parseFloat(m[1]) : cell.offsetTop;
+  }
+  function cellsInOrder(root) {
+    return [...root.querySelectorAll('[data-testid="cellInnerDiv"]')]
+      .map((c) => [cellTop(c), c])
+      .sort((a, b) => a[0] - b[0])
+      .map(([, c]) => c);
+  }
   // 貼文自己的 ID（見檔案開頭的說明）；推廣貼文等拿不到就是 null
   function postId(article) {
     for (const time of article.querySelectorAll("time")) {
@@ -409,7 +421,7 @@
       budget.lockedUntil = now + COOLDOWN_MS;
       changed = true;
     }
-    const cells = [...section.querySelectorAll('[data-testid="cellInnerDiv"]')];
+    const cells = cellsInOrder(section);
     let cut = null;
     for (const cell of cells) {
       const art = cell.querySelector('article[data-testid="tweet"]');
@@ -806,7 +818,7 @@
   }
   function renderFollowing(section, surf) {
     const on = surf === "following" && !!section && !!prevSeen && prevSeen.size > 0;
-    const cells = section ? [...section.querySelectorAll('[data-testid="cellInnerDiv"]')] : [];
+    const cells = section ? cellsInOrder(section) : [];
     let lineCell = null;
     if (on) {
       if (!lineId) {
@@ -930,7 +942,7 @@
     }
     if (exploreBtn && exploreBtn.parentElement) exploreBtn.remove();
     // 第 TREND_HEADLINES 個趨勢以後裁掉（也就不會再往下載入）
-    const cells = [...sec.querySelectorAll('[data-testid="cellInnerDiv"]')];
+    const cells = cellsInOrder(sec);
     const trendCells = cells.filter((c) => c.querySelector('[data-testid="trend"] [data-testid="caret"]'));
     if (trendCells.length >= TREND_HEADLINES) wantCut(cells[0].parentElement, trendCells[TREND_HEADLINES - 1]);
   }

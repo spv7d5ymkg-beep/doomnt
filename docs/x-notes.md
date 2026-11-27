@@ -14,9 +14,12 @@
 - 「追蹤中」**沒有排序選項**（2026-11 量：點已選取的「追蹤中」不會跳出「最新／熱門」選單），貼文由新到舊。
 - 時間軸：`primaryColumn section`（`/home` 只有一個 section），底下是 `h1`（隱藏標題）和 `div`（時間軸容器）。
   - 容器裡一個 `div`（`position: relative`，`min-height` 是全部貼文的估計高度），每一則是 `[data-testid="cellInnerDiv"]`，
-    `position: absolute` + `transform: translateY(…)`。**DOM 順序就是畫面順序。**
+    `position: absolute` + `transform: translateY(…)`。一般情況 DOM 順序就是畫面順序，但最上面插入的新格子會放在 DOM 最後（見下面「顯示 N 則貼文」）。
   - 虛擬清單：捲動時離畫面遠的格子會被拿掉、再放回來。
 - 上方「有新貼文」浮動提示：`[role="status"]` 裡的 `button`，內容有 `[data-testid="pillLabel"]`。
+- 清單最上面那一格「顯示 N 則貼文」：`cellInnerDiv` 裡只有一個 `button[role="button"]`，沒有 article、沒有任何 data-testid。
+  按了會把清單換成一批新貼文。**它在 DOM 裡排在貼文格子的後面，只靠 translateY 排到最上面**：
+  DOM 順序不一定等於畫面順序，判斷「由上往下」要用 translateY 排序（content.js 的 cellsInOrder）。
 - 首頁釘選的分頁（2026-11-27 量：釘了主題「Politics」和列表「Official NVIDIA」）：分頁本身、時間軸內容、
   頁面裡的初始資料（`<script>`）、`history.state`、localStorage、分頁附近的 React 屬性**全部一樣**，網址也都是 `/home`。
   唯一的差別：**主題分頁被選取時名稱前面有一個 `<svg>` 圖示，列表沒有**（為你推薦、追蹤中被選取時也沒有）。
