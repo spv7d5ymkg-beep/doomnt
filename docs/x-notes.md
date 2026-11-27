@@ -75,6 +75,8 @@
   引用的貼文 `div[role="link"]`、`socialContext`；都排除引用的貼文裡面的）。截斷的那一格先畫副本卡片（`.xc-read`），
   這一頁清單裡出現過的不重複畫。文字用 **textContent**：X 的 @提及包在區塊元素裡，innerText 會在前後斷行。
   長貼文存到的是 X 已經截短的版本（「顯示更多」之前），點卡片打開原文。新的一輪算第 1 則時清掉。
+  每份副本記下來源（`src`：foryou、tab<第幾個分頁>、trend:<關鍵字>、story:<id>），截斷處只畫同一個來源的；
+  不然主題分頁會出現為你推薦的貼文（2026-11-28 使用者回報）。補回來的不知道來源，當成 foryou。
   沒有副本的（例如這個功能之前算的、只有 ID）：由 `background.js` 用 ID 向 X 的嵌入服務
   `cdn.syndication.twimg.com/tweet-result?id=…&token=…` 查回內容補上（只送 ID）。從 X 的頁面直接 fetch 會被 X 的
   CSP 擋（Failed to fetch），所以要由背景程式查（manifest 的 host_permissions）。2026-11-28 實測 49 則全部補回來。

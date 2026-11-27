@@ -236,6 +236,18 @@
     const i = tabs.findIndex((el) => el.getAttribute("aria-selected") === "true");
     return i === 0 ? "foryou" : i === 1 ? "following" : i > 1 ? homeTabKind(tabs[i]) : null;
   }
+  // 目前所在的地方，給副本記來源用：為你推薦、第幾個首頁分頁、哪個趨勢、哪則新聞
+  function sourceKey(surf) {
+    if (surf === "foryou") return "foryou";
+    if (surf === "curated") {
+      const list = tabList();
+      const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+      return "tab" + tabs.findIndex((el) => el.getAttribute("aria-selected") === "true");
+    }
+    if (surf === "trend") return "trend:" + (pageUrl().searchParams.get("q") || "");
+    if (surf === "story") return "story:" + storyId();
+    return "";
+  }
   // 首頁釘選的分頁是 X 策劃的主題時間軸（算額度）還是自己的列表（不算）。
   // 2026-11-27 量過（釘了主題「Politics」和列表「Official NVIDIA」）：分頁本身、時間軸內容、初始資料、history.state、
   // localStorage、React 屬性都一樣；唯一的差別是主題分頁被選取時名稱前面會出現一個圖示（<svg>），列表沒有
@@ -403,7 +415,7 @@
   let liveIds = new Set();
   let liveKey = "";
   function limitFeed(section, counted) {
-    const key = location.pathname + "|" + currentSurface();
+    const key = location.pathname + "|" + sourceKey(currentSurface());
     if (key !== liveKey) {
       liveKey = key;
       liveIds = new Set();
@@ -434,7 +446,7 @@
         }
         if (budget.count === 0) readPosts = []; // 新的一輪：上一輪的副本不要了
         try {
-          readPosts.push(copyPost(art, id));
+          readPosts.push(Object.assign(copyPost(art, id), { src: sourceKey(currentSurface()) }));
         } catch (err) {
           console.error("[Doomn't] copyPost", err);
         }
@@ -565,7 +577,8 @@
             resolve(null);
           }
         });
-        const post = res && res.ok && res.tweet ? postFromApi(id, res.tweet) : null;
+        // 補回來的不知道是在哪裡看到的（這個功能之前算的，大多是為你推薦），當成為你推薦的
+        const post = res && res.ok && res.tweet ? Object.assign(postFromApi(id, res.tweet), { src: "foryou" }) : null;
         if (post) {
           readPosts.push(post);
           saveReadSoon();
@@ -624,15 +637,16 @@
     return post;
   }
   function renderRead(cut) {
-    // 依這一輪原本的順序；這一頁清單裡出現過的不重複畫
+    // 依這一輪原本的順序；只畫在這個地方看過的（主題分頁不要出現為你推薦的貼文）；這一頁清單裡出現過的不重複畫
     const order = roundIds();
-    if (cut) {
+    const src = sourceKey(currentSurface());
+    if (cut && src === "foryou") {
       const missing = order.filter((id) => !readPosts.some((p) => p.id === id) && !backfillFailed.has(id));
       if (missing.length) backfill(missing);
     }
     const byId = new Map(readPosts.map((p) => [p.id, p]));
     const ordered = order.length ? order.map((id) => byId.get(id)).filter(Boolean) : readPosts;
-    const posts = cut ? ordered.filter((p) => !liveIds.has(p.id)) : [];
+    const posts = cut ? ordered.filter((p) => (p.src || "foryou") === src && !liveIds.has(p.id)) : [];
     if (!posts.length) {
       if (readBox && readBox.parentElement) readBox.remove();
       readSig = "";
