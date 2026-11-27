@@ -427,7 +427,8 @@
         block.id = "xc-block";
         block.className = "xc-own";
         block.innerHTML =
-          '<div class="xc-card"><div class="xc-title"></div><div class="xc-desc"></div><a class="xc-link" href="/explore/tabs/news"></a></div>';
+          '<div class="xc-card"><div class="xc-title"></div><div class="xc-desc"></div>' +
+          '<button type="button" class="xc-more" disabled></button><br><a class="xc-link" href="/explore/tabs/news"></a></div>';
         // 從這裡去看頭條：Explore 不用再按一次「顯示趨勢」（整頁載入後由 renderExplore 讀這個標記）
         block.querySelector(".xc-link").addEventListener("click", () => {
           try {
@@ -439,7 +440,73 @@
       setText(block.querySelector(".xc-title"), t("xBlockTitle"));
       setText(block.querySelector(".xc-desc"), t("xBlockDesc", { max: BUDGET, time: timeText(budget.lockedUntil) }));
       setText(block.querySelector(".xc-link"), t("xHeadlinesLink", { n: newsLeft() }));
+      // 清單底部的倒數按鈕：冷卻中按不下去；冷卻一結束，截斷就解開，往下滑會自然接著載入（這一格也就不見了）
+      setText(block.querySelector(".xc-more"), t("xMoreIn", { max: BUDGET, time: countdown(budget.lockedUntil) }));
     } else if (block && block.parentElement) block.remove();
+    renderMore(surf);
+  }
+
+  // ---------- 取代 X 的「顯示 N 則新貼文」按鈕 ----------
+  // X 原本的按鈕（[role="status"] 裡的 button，內容有 pillLabel）一律藏起來（style.css）：按了會在最上面放一批新貼文，
+  // 額度用完時它們都沒算過，清單就從最上面切掉，看過的貼文全部不見。
+  // 改成：這一輪用完時，動態最上面浮著一顆「50 則新貼文 H:MM:SS 後開放」的倒數按鈕（按不下去）；
+  // 冷卻結束後變成「載入 50 則新貼文」，按了才載入（點 X 自己的新貼文按鈕和左側「首頁」，捲回最上面），然後按鈕消失。
+  // 這一輪還沒用完時不顯示（繼續往下滑就好）。只在首頁的為你推薦和主題分頁（X 的新貼文按鈕只出現在首頁）。
+  let moreBtn = null;
+  let moreOffered = false; // 這一頁看到過「用完了」：冷卻結束後提供「載入 50 則」，按了才收起來
+  function countdown(until) {
+    const sec = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s2 = sec % 60;
+    const p2 = (n) => String(n).padStart(2, "0");
+    return h + ":" + p2(m) + ":" + p2(s2);
+  }
+  function loadMore() {
+    moreOffered = false;
+    const col = column();
+    const pill = col && col.querySelector('[role="status"] button');
+    if (pill) pill.click();
+    const home = document.querySelector('a[data-testid="AppTabBar_Home_Link"]');
+    if (home) home.click();
+    window.scrollTo(0, 0);
+  }
+  function renderMore(surf) {
+    const onHome = surf === "foryou" || surf === "curated";
+    const isLocked = locked();
+    if (onHome && isLocked) moreOffered = true;
+    if (!onHome) moreOffered = false;
+    const show = onHome && moreOffered && !!budget && !!document.body;
+    if (!show) {
+      if (moreBtn) setClass(moreBtn, "xc-show", false);
+      return;
+    }
+    if (!moreBtn) {
+      moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.id = "xc-more-top";
+      moreBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!locked()) loadMore();
+        update();
+      });
+      document.body.appendChild(moreBtn);
+    }
+    setClass(moreBtn, "xc-show", true);
+    moreBtn.disabled = isLocked;
+    setText(moreBtn, isLocked ? t("xMoreIn", { max: BUDGET, time: countdown(budget.lockedUntil) }) : t("xLoadMore", { max: BUDGET }));
+    // 位置：分頁列下面、中間那欄的正中間（X 原本那顆按鈕的位置）
+    const list = tabList();
+    const col = column();
+    if (list && col) {
+      const r = list.getBoundingClientRect();
+      const c = col.getBoundingClientRect();
+      const left = Math.round(c.left + (c.width - moreBtn.offsetWidth) / 2) + "px";
+      const top = Math.round(Math.max(r.bottom, 0) + 12) + "px";
+      if (moreBtn.style.left !== left) moreBtn.style.left = left;
+      if (moreBtn.style.top !== top) moreBtn.style.top = top;
+    }
   }
   // 冷卻結束時自己解鎖（不用等使用者動）
   let unlockTimer = 0;
