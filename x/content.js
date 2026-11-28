@@ -578,9 +578,12 @@
         if (isHome() && list) {
           const r = list.getBoundingClientRect();
           const x = r.right - counter.offsetWidth - 12;
+          // 分頁列放不下、可以左右捲動時（釘了很多分頁）一律放下面：捲到最後時右端是分頁和捲動箭頭（2026-11-28 蓋到「News」）。
+          // 放得下時，看最後一個分頁裡所有文字的最右端（主題分頁被選取時名稱前有圖示，第一個 span 不是文字）
           const tabs = list.querySelectorAll('[role="tab"]');
-          const label = tabs.length && tabs[tabs.length - 1].querySelector("span");
-          roomy = !label || label.getBoundingClientRect().right + 8 <= x;
+          const last = tabs[tabs.length - 1];
+          const textRight = last ? Math.max(0, ...[...last.querySelectorAll("span")].map((sp) => sp.getBoundingClientRect().right)) : 0;
+          roomy = list.scrollWidth <= list.clientWidth + 1 && textRight + 8 <= x;
           if (roomy) {
             left = Math.round(x) + "px";
             top = Math.round(r.top + (r.height - counter.offsetHeight) / 2) + "px";
