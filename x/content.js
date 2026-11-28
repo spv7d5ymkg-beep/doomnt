@@ -58,10 +58,10 @@
   }
 
   // ---------- 額度狀態（chrome.storage.local 的 xBudgets，所有分頁共用） ----------
-  //   xBudgets = { foryou: {…}, tab2: {…}（第幾個首頁分頁）, …, news: {…}（趨勢和新聞貼文） }
+  //   xBudgets = { foryou: {…}, "topic:<圖示代碼>": {…}（每個釘選主題，見 topicKey）, …, news: {…}（趨勢和新聞貼文） }
   //   每一份 = { count: 這一輪算了幾則, ids: [最近算過的貼文 ID，跨輪保留、最多 COUNTED_ID_CAP 則], lockedUntil, lastAt: 最近一次在看的時間 }
   // ID 跨輪保留：解鎖時畫面上那幾則、重新整理後又排在最上面的那幾則，上一輪算過的就不再算。
-  // 主題分頁用它在分頁列的位置分辨（分頁本身沒有任何 ID）；調整釘選順序時額度會跟著位置走。
+  // 主題分頁用它的圖示分辨（見 topicKey），調整釘選順序、換介面語言都還是同一份。
   // 舊版只有一份 xBudget（大家共用）：第一次讀到時搬成 foryou。
   // 另外把各份的 lockedUntil 記在 x.com 自己的 localStorage：chrome.storage 是非同步的，
   // 等它回來之前時間軸可能已經畫出來了，所以一開始先照這份上鎖（跟 common/gray.js 同一個做法）
@@ -207,7 +207,10 @@
       limits = normLimits(r.xLimits);
       budgets = r.xBudgets && typeof r.xBudgets === "object" ? r.xBudgets : {};
       if (!r.xBudgets && r.xBudget) budgets.foryou = r.xBudget; // 舊版的單一額度搬成為你推薦
-      for (const k in budgets) budgets[k] = normBudget(budgets[k], Date.now());
+      for (const k in budgets) {
+        if (/^tab\d+$/.test(k)) delete budgets[k]; // 2.51.0 用分頁位置分的主題額度：作廢
+        else budgets[k] = normBudget(budgets[k], Date.now());
+      }
       useBudget(keyOfSurface(currentSurface()));
       following = normFollowing(r.xFollowing);
       news = normNews(r.xNews, Date.now());
@@ -287,13 +290,26 @@
     const i = tabs.findIndex((el) => el.getAttribute("aria-selected") === "true");
     return i === 0 ? "foryou" : i === 1 ? "following" : i > 1 ? homeTabKind(tabs[i]) : null;
   }
-  // 目前所在的地方，給副本記來源用：為你推薦、第幾個首頁分頁、哪個趨勢、哪則新聞
+  // 主題分頁的識別碼：被選取時名稱前的圖示（svg 的路徑資料）算出來的代碼。
+  // 分頁本身沒有任何 ID；位置會因為調整釘選順序而變、名稱會跟著介面語言變，只有圖示跟著主題走
+  // （2026-11-28 量：Politics、Stocks、Business、AI、News 五個主題的圖示都不一樣）。
+  // 兩個主題剛好用同一個圖示的話會共用一份額度（只會更嚴格）。
+  function topicKey(tabEl) {
+    const svg = tabEl && tabEl.querySelector("svg");
+    if (!svg) return null;
+    let h = 0;
+    for (const path of svg.querySelectorAll("path")) {
+      for (const ch of path.getAttribute("d") || "") h = (h * 31 + ch.charCodeAt(0)) | 0;
+    }
+    return "topic:" + (h >>> 0).toString(36);
+  }
+  // 目前所在的地方，給副本記來源、分額度用：為你推薦、哪個主題、哪個趨勢、哪則新聞
   function sourceKey(surf) {
     if (surf === "foryou") return "foryou";
     if (surf === "curated") {
       const list = tabList();
-      const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
-      return "tab" + tabs.findIndex((el) => el.getAttribute("aria-selected") === "true");
+      const sel = list && [...list.querySelectorAll('[role="tab"]')].find((el) => el.getAttribute("aria-selected") === "true");
+      return topicKey(sel) || "topic:?";
     }
     if (surf === "trend") return "trend:" + (pageUrl().searchParams.get("q") || "");
     if (surf === "story") return "story:" + storyId();
