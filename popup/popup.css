@@ -317,3 +317,24 @@ select:focus-visible {
 .budget-value.locked {
   color: var(--accent);
 }
+
+/* X 的額度滑桿 */
+.row.limits .text {
+  gap: 6px;
+}
+.limit {
+  display: grid;
+  grid-template-columns: 1fr 120px 32px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.limit input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.limit output {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

@@ -88,10 +88,19 @@
       <div class="health" data-health="x"></div>
       <div class="row static">
         <span class="text">
-          <span class="title" data-i18n="xBudgetTitle">演算法動態額度</span>
+          <span class="title" data-i18n="xBudgetTitle">為你推薦</span>
           <span class="desc" id="xBudgetDesc"></span>
         </span>
         <span class="budget-value" id="xBudget" aria-live="polite"></span>
+      </div>
+      <div class="row static limits">
+        <span class="text">
+          <span class="title" data-i18n="xLimitsTitle">每一輪最多幾則（用完暫停 2 小時）</span>
+          <label class="limit"><span data-i18n="xLimitForYou">為你推薦</span><input type="range" id="xLimitForYou" min="10" max="200" step="10"><output for="xLimitForYou"></output></label>
+          <label class="limit"><span data-i18n="xLimitTopic">每個釘選的主題</span><input type="range" id="xLimitTopic" min="10" max="200" step="10"><output for="xLimitTopic"></output></label>
+          <label class="limit"><span data-i18n="xLimitNews">趨勢和新聞</span><input type="range" id="xLimitNews" min="10" max="200" step="10"><output for="xLimitNews"></output></label>
+          <span class="desc" data-i18n="xLimitNote">調小會立刻生效；暫停中調大要等這次暫停結束</span>
+        </span>
       </div>
       <label class="row">
         <span class="text">

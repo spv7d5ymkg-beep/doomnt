@@ -1,6 +1,6 @@
 // X（x.com）：
-// 1. 演算法貼文共用額度：「為你推薦」、X 策劃的主題時間軸、趨勢的貼文、新聞故事底下的貼文合計載入 BUDGET 則後，
-//    COOLDOWN_MS 內這些地方不再顯示新的貼文（已經載入的照常顯示），沒有任何繞過方式。
+// 1. 演算法貼文額度：「為你推薦」（預設 100 則）、每個 X 策劃的主題時間軸（各 50 則）、趨勢和新聞故事底下的貼文（合計 50 則）
+//    各自計算；載入滿額度後 COOLDOWN_MS 內那裡不再顯示新的貼文（已經載入的照常顯示）。上限可以在工具列小視窗用滑桿調整。
 // 2. 「追蹤中」紅線：上次看過的貼文上方畫一條紅線，紅線以下藏起來，顯示「你已經看完了」。
 // 3. Explore：只留搜尋框，下面收在「顯示趨勢」後面；展開後趨勢只留標題、最多 TREND_HEADLINES 個。右側欄的新聞和趨勢也一樣收起來。
 // 4. 新聞故事：每 NEWS_WINDOW_MS 最多打開 NEWS_STORY_CAP 則；故事底下的貼文收在「顯示貼文」後面，看到的算進共用額度。
@@ -21,8 +21,13 @@
   const { t } = doomntI18n; // 介面語言（common/i18n.js）
 
   // ---------- 可調整的數值 ----------
-  const BUDGET = 50; // 每一輪演算法貼文最多幾則（為你推薦、主題時間軸、趨勢、新聞故事共用）
-  const COOLDOWN_MS = 2 * 60 * 60 * 1000; // 用完後鎖多久（從算到第 BUDGET 則的那一刻開始）
+  // 每一輪最多幾則的預設值（工具列小視窗的滑桿可以改，存在 chrome.storage.local 的 xLimits，範圍 LIMIT_MIN～LIMIT_MAX）
+  const FORYOU_BUDGET = 100; // 為你推薦
+  const TOPIC_BUDGET = 50; // 每一個釘選的 X 主題時間軸（各自計算）
+  const NEWS_BUDGET = 50; // 趨勢的貼文和新聞故事底下的貼文（合計）
+  const LIMIT_MIN = 10;
+  const LIMIT_MAX = 200;
+  const COOLDOWN_MS = 2 * 60 * 60 * 1000; // 用完後鎖多久（從算到最後一則的那一刻開始）
   const IDLE_RESET_MS = 2 * 60 * 60 * 1000; // 這麼久沒看演算法貼文，額度重新開始（早上沒用完的不會留到晚上）
   const NEWS_STORY_CAP = 10; // 每個時段最多打開幾則新聞故事
   const NEWS_WINDOW_MS = 2 * 60 * 60 * 1000; // 時段長度：從打開第一則開始算
@@ -52,13 +57,45 @@
     }
   }
 
-  // ---------- 額度狀態（chrome.storage.local 的 xBudget，所有分頁共用） ----------
-  //   xBudget = { count: 這一輪算了幾則, ids: [最近算過的貼文 ID，跨輪保留、最多 COUNTED_ID_CAP 則], lockedUntil, lastAt: 最近一次在看「為你推薦」的時間 }
-  // ID 跨輪保留：解鎖時畫面上那幾則、重新整理後又排在最上面的那幾則，上一輪算過的就不再算
-  // 另外把 lockedUntil 記在 x.com 自己的 localStorage：chrome.storage 是非同步的，
+  // ---------- 額度狀態（chrome.storage.local 的 xBudgets，所有分頁共用） ----------
+  //   xBudgets = { foryou: {…}, tab2: {…}（第幾個首頁分頁）, …, news: {…}（趨勢和新聞貼文） }
+  //   每一份 = { count: 這一輪算了幾則, ids: [最近算過的貼文 ID，跨輪保留、最多 COUNTED_ID_CAP 則], lockedUntil, lastAt: 最近一次在看的時間 }
+  // ID 跨輪保留：解鎖時畫面上那幾則、重新整理後又排在最上面的那幾則，上一輪算過的就不再算。
+  // 主題分頁用它在分頁列的位置分辨（分頁本身沒有任何 ID）；調整釘選順序時額度會跟著位置走。
+  // 舊版只有一份 xBudget（大家共用）：第一次讀到時搬成 foryou。
+  // 另外把各份的 lockedUntil 記在 x.com 自己的 localStorage：chrome.storage 是非同步的，
   // 等它回來之前時間軸可能已經畫出來了，所以一開始先照這份上鎖（跟 common/gray.js 同一個做法）
-  const LOCAL_LOCK = "doomntXLockedUntil";
-  let budget = null; // null = 還沒讀到
+  const LOCAL_LOCK = "doomntXLocks";
+  let budgets = null; // null = 還沒讀到
+  let budget = null; // 目前所在的地方用的那一份（update() 一開始設定，見 useBudget）
+  let budgetKey = null;
+  let limits = { foryou: FORYOU_BUDGET, topic: TOPIC_BUDGET, news: NEWS_BUDGET };
+  function normLimits(l) {
+    l = l && typeof l === "object" ? l : {};
+    const n = (v, d) => Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Math.round(+v) || d));
+    return { foryou: n(l.foryou, FORYOU_BUDGET), topic: n(l.topic, TOPIC_BUDGET), news: n(l.news, NEWS_BUDGET) };
+  }
+  // 每一份額度的上限
+  const capOf = (key) => (key === "foryou" ? limits.foryou : key === "news" ? limits.news : limits.topic);
+  const cap = () => capOf(budgetKey);
+  // 地方 → 用哪一份額度
+  function keyOfSurface(surf) {
+    if (surf === "foryou") return "foryou";
+    if (surf === "curated") return sourceKey(surf);
+    if (surf === "trend" || surf === "story") return "news";
+    return null;
+  }
+  // 副本的來源（sourceKey 的結果）→ 哪一份額度
+  const keyOfSource = (src) => (!src || src === "foryou" ? "foryou" : /^(trend|story):/.test(src) ? "news" : src);
+  function useBudget(key) {
+    budgetKey = key;
+    if (!budgets || !key) {
+      budget = null;
+      return;
+    }
+    budgets[key] = normBudget(budgets[key], Date.now());
+    budget = budgets[key];
+  }
   const fresh = (ids) => ({ count: 0, ids: ids || [], lockedUntil: 0, lastAt: 0 });
   function normBudget(b, now) {
     b = b && typeof b === "object" ? b : fresh();
@@ -68,20 +105,25 @@
       lockedUntil: +b.lockedUntil || 0,
       lastAt: +b.lastAt || 0,
     };
-    // 冷卻結束，或是很久沒看「為你推薦」：新的一輪
+    // 冷卻結束，或是很久沒看：新的一輪
     if (b.lockedUntil ? now >= b.lockedUntil : b.lastAt && now - b.lastAt > IDLE_RESET_MS) return fresh(b.ids);
     return b;
   }
   const locked = () => !!budget && budget.lockedUntil > Date.now();
   function saveBudget() {
-    store({ xBudget: budget });
+    if (!budgets) return;
+    if (budgetKey && budget) budgets[budgetKey] = budget;
+    store({ xBudgets: budgets });
     try {
-      if (budget.lockedUntil) localStorage.setItem(LOCAL_LOCK, String(budget.lockedUntil));
-      else localStorage.removeItem(LOCAL_LOCK);
+      const locks = {};
+      for (const k in budgets) if (budgets[k].lockedUntil) locks[k] = budgets[k].lockedUntil;
+      localStorage.setItem(LOCAL_LOCK, JSON.stringify(locks));
     } catch {}
   }
+  // 整頁載入時：首頁預設通常是「為你推薦」，它在冷卻中就先上鎖
   try {
-    if (+localStorage.getItem(LOCAL_LOCK) > Date.now()) root.classList.add("xc-blocked");
+    if (+(JSON.parse(localStorage.getItem(LOCAL_LOCK) || "{}").foryou || 0) > Date.now()) root.classList.add("xc-blocked");
+    localStorage.removeItem("doomntXLockedUntil"); // 舊版的鍵
   } catch {}
 
   // ---------- 「追蹤中」看過的貼文（chrome.storage.local 的 xFollowing） ----------
@@ -159,10 +201,14 @@
 
   // ---------- 讀取設定，並跟著其他分頁的變動 ----------
   try {
-    chrome.storage.local.get({ xBudget: null, xFollowing: null, xNews: null, xRead: null }, (r) => {
+    chrome.storage.local.get({ xBudgets: null, xBudget: null, xLimits: null, xFollowing: null, xNews: null, xRead: null }, (r) => {
       if (chrome.runtime.lastError) return;
       readPosts = normRead(r.xRead);
-      budget = normBudget(r.xBudget, Date.now());
+      limits = normLimits(r.xLimits);
+      budgets = r.xBudgets && typeof r.xBudgets === "object" ? r.xBudgets : {};
+      if (!r.xBudgets && r.xBudget) budgets.foryou = r.xBudget; // 舊版的單一額度搬成為你推薦
+      for (const k in budgets) budgets[k] = normBudget(budgets[k], Date.now());
+      useBudget(keyOfSurface(currentSurface()));
       following = normFollowing(r.xFollowing);
       news = normNews(r.xNews, Date.now());
       saveBudget(); // 同步 localStorage，順便把過期的狀態寫回去
@@ -172,8 +218,13 @@
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
-      if (changes.xBudget) {
-        budget = normBudget(changes.xBudget.newValue, Date.now());
+      if (changes.xBudgets && changes.xBudgets.newValue) {
+        budgets = changes.xBudgets.newValue;
+        useBudget(budgetKey);
+        update();
+      }
+      if (changes.xLimits) {
+        limits = normLimits(changes.xLimits.newValue);
         update();
       }
       if (changes.xNews) {
@@ -426,10 +477,10 @@
     }
     const now = Date.now();
     const wasLocked = budget.lockedUntil;
-    budget = normBudget(budget, now);
+    budget = budgets[budgetKey] = normBudget(budget, now);
     let changed = wasLocked !== budget.lockedUntil;
-    // 已經到上限卻還沒開始冷卻（例如上限改小了）：從現在開始冷卻，不然會一直卡在「到了上限、但不會重新開始」
-    if (budget.count >= BUDGET && !budget.lockedUntil) {
+    // 已經到上限卻還沒開始冷卻（例如滑桿調小了）：從現在開始冷卻，不然會一直卡在「到了上限、但不會重新開始」
+    if (budget.count >= cap() && !budget.lockedUntil) {
       budget.lockedUntil = now + COOLDOWN_MS;
       changed = true;
     }
@@ -439,12 +490,13 @@
       const art = cell.querySelector('article[data-testid="tweet"]');
       const id = art && postId(art);
       if (id && !budget.ids.includes(id)) {
-        if (locked() || budget.count >= BUDGET) {
+        if (locked() || budget.count >= cap()) {
           cut = cell;
           limitId = id;
           break;
         }
-        if (budget.count === 0) readPosts = []; // 新的一輪：上一輪的副本不要了
+        // 新的一輪：這一份額度上一輪的副本不要了（其他地方的留著）
+        if (budget.count === 0) readPosts = readPosts.filter((p) => keyOfSource(p.src) !== budgetKey);
         try {
           readPosts.push(Object.assign(copyPost(art, id), { src: sourceKey(currentSurface()) }));
         } catch (err) {
@@ -455,7 +507,7 @@
         if (budget.ids.length > COUNTED_ID_CAP) budget.ids.splice(0, budget.ids.length - COUNTED_ID_CAP);
         budget.count++;
         budget.lastAt = now;
-        if (budget.count >= BUDGET) budget.lockedUntil = now + COOLDOWN_MS;
+        if (budget.count >= cap()) budget.lockedUntil = now + COOLDOWN_MS;
         changed = true;
       }
       if (id) liveIds.add(id);
@@ -501,7 +553,7 @@
     if (counter) {
       setClass(counter, "xc-show", showCounter);
       if (showCounter) {
-        setText(counter, t("xCounter", { n: budget.count, max: BUDGET }));
+        setText(counter, t("xCounter", { n: budget.count, max: cap() }));
         const list = tabList();
         const col = column();
         let left = "", top = "";
@@ -546,10 +598,10 @@
       }
       if (block.parentElement !== where || block.nextSibling) where.appendChild(block);
       setText(block.querySelector(".xc-title"), t("xBlockTitle"));
-      setText(block.querySelector(".xc-desc"), t("xBlockDesc", { max: BUDGET, time: timeText(budget.lockedUntil) }));
+      setText(block.querySelector(".xc-desc"), t("xBlockDesc", { max: cap(), time: timeText(budget.lockedUntil) }));
       setText(block.querySelector(".xc-link"), t("xHeadlinesLink", { n: newsLeft() }));
       // 清單底部的倒數按鈕：冷卻中按不下去；冷卻一結束，截斷就解開，往下滑會自然接著載入（這一格也就不見了）
-      setText(block.querySelector(".xc-more"), t("xMoreIn", { max: BUDGET, time: countdown(budget.lockedUntil) }));
+      setText(block.querySelector(".xc-more"), t("xMoreIn", { max: cap(), time: countdown(budget.lockedUntil) }));
     } else if (block && block.parentElement) block.remove();
     renderMore(surf);
   }
@@ -733,7 +785,7 @@
   // 冷卻結束後變成「載入 50 則新貼文」，按了才載入（點 X 自己的新貼文按鈕和左側「首頁」，捲回最上面），然後按鈕消失。
   // 這一輪還沒用完時不顯示（繼續往下滑就好）。只在首頁的為你推薦和主題分頁（X 的新貼文按鈕只出現在首頁）。
   let moreBtn = null;
-  let moreOffered = false; // 這一頁看到過「用完了」：冷卻結束後提供「載入 50 則」，按了才收起來
+  let moreOffered = null; // 這一頁看到過「用完了」的那一份額度：冷卻結束後在那裡提供「載入 N 則」，按了才收起來
   function countdown(until) {
     const sec = Math.max(0, Math.ceil((until - Date.now()) / 1000));
     const h = Math.floor(sec / 3600);
@@ -743,7 +795,7 @@
     return h + ":" + p2(m) + ":" + p2(s2);
   }
   function loadMore() {
-    moreOffered = false;
+    moreOffered = null;
     const col = column();
     const pill = col && col.querySelector('[role="status"] button');
     if (pill) pill.click();
@@ -754,9 +806,10 @@
   function renderMore(surf) {
     const onHome = surf === "foryou" || surf === "curated";
     const isLocked = locked();
-    if (onHome && isLocked) moreOffered = true;
-    if (!onHome) moreOffered = false;
-    const show = onHome && moreOffered && !!budget && !!document.body;
+    if (onHome && isLocked) moreOffered = budgetKey;
+    if (!onHome) moreOffered = null;
+    // 只在用完的那一份額度的地方顯示（為你推薦用完了，切到主題分頁不顯示）
+    const show = onHome && moreOffered === budgetKey && !!budget && !!document.body;
     if (!show) {
       if (moreBtn) setClass(moreBtn, "xc-show", false);
       return;
@@ -775,7 +828,7 @@
     }
     setClass(moreBtn, "xc-show", true);
     moreBtn.disabled = isLocked;
-    setText(moreBtn, isLocked ? t("xMoreIn", { max: BUDGET, time: countdown(budget.lockedUntil) }) : t("xLoadMore", { max: BUDGET }));
+    setText(moreBtn, isLocked ? t("xMoreIn", { max: cap(), time: countdown(budget.lockedUntil) }) : t("xLoadMore", { max: cap() }));
     // 位置：分頁列下面、中間那欄的正中間（X 原本那顆按鈕的位置）
     const list = tabList();
     const col = column();
@@ -792,12 +845,16 @@
   let unlockTimer = 0;
   function scheduleUnlock() {
     clearTimeout(unlockTimer);
-    if (!locked()) return;
+    if (!budgets) return;
+    const now = Date.now();
+    const next = Math.min(...Object.values(budgets).map((b) => (b.lockedUntil > now ? b.lockedUntil : Infinity)));
+    if (next === Infinity) return;
     unlockTimer = setTimeout(() => {
-      budget = normBudget(budget, Date.now());
+      for (const k in budgets) budgets[k] = normBudget(budgets[k], Date.now());
+      useBudget(budgetKey);
       saveBudget();
       update();
-    }, budget.lockedUntil - Date.now() + 50);
+    }, next - now + 50);
   }
 
   // ---------- 「追蹤中」：紅線與「你已經看完了」 ----------
@@ -1207,6 +1264,7 @@
     if (dead) return;
     const home = isHome();
     const surf = (surface = currentSurface());
+    useBudget(keyOfSurface(surf)); // 目前所在的地方用哪一份額度
     const tab = home ? currentTab() : null;
     setClass(root, "xc-home", home);
     setClass(root, "xc-tab-foryou", tab === "foryou");
@@ -1216,7 +1274,7 @@
     // xc-trend：趨勢的貼文頁（首頁、故事頁的封鎖規則另外寫在 style.css）
     setClass(root, "xc-trend", surf === "trend");
     setClass(root, "xc-story", surf === "story");
-    if (budget) setClass(root, "xc-blocked", locked());
+    if (budgets) setClass(root, "xc-blocked", locked());
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
     const inFollowing = surf === "following";
     if (inFollowing && lastSurface !== "following") {
@@ -1228,7 +1286,7 @@
     const now = Date.now();
     if (BUDGET_SURFACES.has(surf) && budget && !locked() && document.visibilityState === "visible" && now - heartbeatAt > HEARTBEAT_MS) {
       heartbeatAt = now;
-      budget = normBudget(budget, now);
+      budget = budgets[budgetKey] = normBudget(budget, now);
       if (budget.count > 0 || budget.lastAt) {
         budget.lastAt = now;
         saveBudget();

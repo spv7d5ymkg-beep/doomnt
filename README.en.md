@@ -41,7 +41,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 
 ## X
 
-- Algorithmic posts share one budget: once 50 posts have loaded across For You, pinned X topic timelines, posts under a trend and posts under a news story, no new posts show for 2 hours (the loaded ones stay readable) and the end of the feed says when new posts return. There is no way to unlock early
+- Algorithmic posts have separate budgets: 100 posts per round on For You, 50 on each pinned X topic, and 50 shared by trend and news posts. Once one fills up, no new posts show there for 2 hours (the loaded ones stay readable) and the end of the feed says when new posts return. Adjust the limits with sliders in the toolbar popup (10–200; raising one during a pause waits until it ends)
 - A post counts as soon as it loads, however fast you scroll; the same post never counts twice, reposts count, promoted posts and Who to follow don't
 - Posts you've seen this round are saved: after a refresh X serves new posts, so once the budget is used the feed stops with this round's posts listed in order; click one to open it (posts counted before a copy existed are fetched by ID from X's embed service, cdn.syndication.twimg.com; only the post ID is sent)
 - X's "Show N posts" button is replaced by a Doomn't countdown button: it shows how long until the next batch, then "Load 50 new posts" loads it

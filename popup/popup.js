@@ -180,13 +180,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 doomntI18n.onChange(renderHealth);
 
-// ---------- X 共用額度和新聞上限（資料由 x/content.js 記錄）：只顯示，不能在這裡關掉或重設 ----------
-// 規則和 x/content.js 一樣：冷卻結束、或是 2 小時沒看，就是新的一輪；新聞時段從打開第一則開始 2 小時
-const X_BUDGET = 50;
+// ---------- X 額度、滑桿和新聞上限（資料由 x/content.js 記錄） ----------
+// 額度：為你推薦、每個釘選主題、趨勢和新聞貼文各自一份（xBudgets）；上限用滑桿調（xLimits，10～200）。
+// 這裡顯示為你推薦的狀態；規則和 x/content.js 一樣：冷卻結束、或是 2 小時沒看，就是新的一輪
+const X_LIMITS = { foryou: 100, topic: 50, news: 50 };
 const X_IDLE_RESET_MS = 2 * 60 * 60 * 1000;
 const X_NEWS_CAP = 10;
 const X_NEWS_WINDOW_MS = 2 * 60 * 60 * 1000;
-let xBudget = null;
+let xBudgets = null;
+let xLimits = { ...X_LIMITS };
 let xNews = null;
 const hhmm = (ms) =>
   new Date(ms).toLocaleTimeString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", {
@@ -197,32 +199,57 @@ const hhmm = (ms) =>
 function renderXBudget() {
   const t = doomntI18n.t;
   const now = Date.now();
-  let b = xBudget || {};
+  let b = (xBudgets && xBudgets.foryou) || {};
   if (b.lockedUntil ? now >= b.lockedUntil : b.lastAt && now - b.lastAt > X_IDLE_RESET_MS) b = {};
   let n = xNews || {};
   if (n.windowStart && now - n.windowStart >= X_NEWS_WINDOW_MS) n = {};
+  const max = xLimits.foryou;
   const value = document.getElementById("xBudget");
   const desc = document.getElementById("xBudgetDesc");
   const newsLine = t("xNewsLeft", { n: (n.ids || []).length, max: X_NEWS_CAP });
   if (b.lockedUntil) {
-    value.textContent = t("xCounter", { n: X_BUDGET, max: X_BUDGET });
+    value.textContent = t("xCounter", { n: b.count || max, max });
     value.className = "budget-value locked";
     desc.textContent = t("xBudgetLocked", { time: hhmm(b.lockedUntil) }) + "\n" + newsLine;
   } else {
-    value.textContent = t("xCounter", { n: b.count || 0, max: X_BUDGET });
+    value.textContent = t("xCounter", { n: b.count || 0, max });
     value.className = "budget-value";
-    desc.textContent = t("xBudgetDesc", { max: X_BUDGET }) + "\n" + newsLine;
+    desc.textContent = t("xBudgetDesc", { max }) + "\n" + newsLine;
+  }
+  for (const [id, key] of [
+    ["xLimitForYou", "foryou"],
+    ["xLimitTopic", "topic"],
+    ["xLimitNews", "news"],
+  ]) {
+    const input = document.getElementById(id);
+    if (document.activeElement !== input) input.value = xLimits[key];
+    input.nextElementSibling.textContent = input.value;
   }
 }
-chrome.storage.local.get({ xBudget: null, xNews: null }, (r) => {
-  xBudget = r.xBudget;
+// 滑桿：拖的時候即時顯示數字，放開時存起來（content script 跟著更新）
+for (const [id, key] of [
+  ["xLimitForYou", "foryou"],
+  ["xLimitTopic", "topic"],
+  ["xLimitNews", "news"],
+]) {
+  const input = document.getElementById(id);
+  input.addEventListener("input", () => (input.nextElementSibling.textContent = input.value));
+  input.addEventListener("change", () => {
+    xLimits = { ...xLimits, [key]: +input.value };
+    chrome.storage.local.set({ xLimits });
+  });
+}
+chrome.storage.local.get({ xBudgets: null, xLimits: null, xNews: null }, (r) => {
+  xBudgets = r.xBudgets;
+  xLimits = { ...X_LIMITS, ...(r.xLimits || {}) };
   xNews = r.xNews;
   renderXBudget();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || (!changes.xBudget && !changes.xNews)) return;
-  if (changes.xBudget) xBudget = changes.xBudget.newValue;
+  if (area !== "local" || (!changes.xBudgets && !changes.xNews && !changes.xLimits)) return;
+  if (changes.xBudgets) xBudgets = changes.xBudgets.newValue;
   if (changes.xNews) xNews = changes.xNews.newValue;
+  if (changes.xLimits) xLimits = { ...X_LIMITS, ...(changes.xLimits.newValue || {}) };
   renderXBudget();
 });
 doomntI18n.onChange(renderXBudget);
