@@ -234,7 +234,10 @@
         news = normNews(changes.xNews.newValue, Date.now());
         update();
       }
-      if (changes.xRead && !readDirty) readPosts = normRead(changes.xRead.newValue);
+      if (changes.xRead && !readDirty) {
+        readPosts = normRead(changes.xRead.newValue);
+        readVersion++;
+      }
       if (changes.xFollowing && !followingDirty) following = normFollowing(changes.xFollowing.newValue);
     });
   } catch {
@@ -419,10 +422,27 @@
   let readPosts = []; // [{ id, name, handle, avatar, time, text, social, photos: [], video, card: {img, href, title}, quote: {...} }]
   let readDirty = false;
   let readTimer = 0;
+  // 副本用「來源 + ID」分辨：同一則貼文可能在為你推薦和某個主題都看到，兩邊各有一份（只看 ID 去重複會把其中一邊弄丟，2026-11-28 少了 11 則）
+  const srcOf = (p) => p.src || "foryou";
+  const copyKey = (src, id) => src + "|" + id;
+  const findCopy = (src, id) => readPosts.find((p) => p.id === id && srcOf(p) === src);
+  // 讀進來時去掉重複的（同一個來源的同一則留內容比較完整的那一份；thinCopy 在下面定義，呼叫時已經有了）
   function normRead(r) {
-    return r && Array.isArray(r.posts) ? r.posts.filter((p) => p && p.id) : [];
+    const list = r && Array.isArray(r.posts) ? r.posts.filter((p) => p && p.id) : [];
+    const out = [];
+    const at = new Map();
+    for (const p of list) {
+      const k = copyKey(srcOf(p), p.id);
+      if (!at.has(k)) {
+        at.set(k, out.length);
+        out.push(p);
+      } else if (thinCopy(out[at.get(k)]) && !thinCopy(p)) out[at.get(k)] = p;
+    }
+    return out;
   }
+  let readVersion = 0; // 副本內容改過就加一（補齊只改內容、不改 ID，卡片也要重畫）
   function saveReadSoon() {
+    readVersion++;
     readDirty = true;
     if (readTimer) return;
     readTimer = setTimeout(() => {
@@ -477,6 +497,11 @@
     return post;
   }
 
+  // 副本是空的（沒有文字也沒有任何媒體）：存的時候 X 還沒畫出影片封面或圖片（例如只有影片的貼文）
+  // 連結預覽要有圖或標題才算內容（存的時候預覽可能還沒畫出來，只有空的外框）
+  const thinCopy = (p) =>
+    !p.text && !(p.photos && p.photos.length) && !p.video && !(p.card && (p.card.img || p.card.title)) && !p.quote;
+
   let limitId = null; // 目前切在哪一則（貼文 ID）
   // 這一頁清單裡（切掉的地方以上）出現過的貼文：副本裡這些不用再畫一次（虛擬清單捲走的也算）
   let liveIds = new Set();
@@ -501,6 +526,8 @@
       changed = true;
     }
     const cells = cellsInOrder(section);
+    const liveNow = []; // 這次檢查時切掉的地方以上的貼文
+    const prevLimit = limitId;
     let cut = null;
     for (const cell of cells) {
       const art = cell.querySelector('article[data-testid="tweet"]');
@@ -526,12 +553,28 @@
         if (budget.count >= cap()) budget.lockedUntil = now + COOLDOWN_MS;
         changed = true;
       }
-      if (id) liveIds.add(id);
+      if (id) liveNow.push(id);
+      // 已經算過、但副本是空的：貼文還在頁面上時重新抓一次（這時影片封面、圖片通常已經畫出來了）
+      if (id && art && budget.ids.includes(id)) {
+        const here = sourceKey(currentSurface());
+        const i = readPosts.findIndex((p) => p.id === id && srcOf(p) === here);
+        if (i >= 0 && thinCopy(readPosts[i])) {
+          const again = copyPost(art, id);
+          if (!thinCopy(again)) {
+            readPosts[i] = Object.assign(again, { src: readPosts[i].src });
+            saveReadSoon();
+          }
+        }
+      }
       // 已經判斷過、可以顯示的格子（額度用完時，還沒判斷的格子先不顯示，見 style.css）
       const ok = id || "-";
       if (cell.getAttribute("data-xc-ok") !== ok) cell.setAttribute("data-xc-ok", ok);
     }
     if (!cut) limitId = null;
+    // 「這一頁清單裡出現過」：正常往下捲時累加（上面捲走、被虛擬清單拿掉的不要又變成卡片）；
+    // 切的位置變了（X 把清單整份換成新的一批）就重設成現在這些，不然換掉的貼文兩邊都看不到（2026-11-28：少了 11 則）
+    if (limitId !== prevLimit) liveIds = new Set(liveNow);
+    else for (const id of liveNow) liveIds.add(id);
     for (const cell of cells) {
       if (cell !== cut && cell.hasAttribute("data-xc-limit")) cell.removeAttribute("data-xc-limit");
     }
@@ -633,14 +676,15 @@
     return budget && budget.count > 0 ? budget.ids.slice(-budget.count) : [];
   }
   // 補齊：這一輪算過、但沒有副本的貼文（例如這個功能做好之前算的），請背景程式（background.js）用 ID 向 X 的嵌入服務查回內容
-  const backfillFailed = new Set();
+  const backfillFailed = new Set(); // 這一頁已經查過的 ID（成功或失敗都只查一次）
   let backfilling = false;
-  async function backfill(ids) {
+  async function backfill(ids, src) {
     if (backfilling || dead) return;
     backfilling = true;
     try {
       for (const id of ids) {
-        if (readPosts.some((p) => p.id === id) || backfillFailed.has(id)) continue;
+        const have = findCopy(src, id);
+        if ((have && !thinCopy(have)) || backfillFailed.has(copyKey(src, id))) continue;
         const res = await new Promise((resolve) => {
           try {
             chrome.runtime.sendMessage({ type: "xTweet", id }, (r) => resolve(chrome.runtime.lastError ? null : r));
@@ -648,13 +692,18 @@
             resolve(null);
           }
         });
-        // 補回來的不知道是在哪裡看到的（這個功能之前算的，大多是為你推薦），當成為你推薦的
-        const post = res && res.ok && res.tweet ? Object.assign(postFromApi(id, res.tweet), { src: "foryou" }) : null;
+        backfillFailed.add(copyKey(src, id)); // 每個來源的每一則只查一次（查回來也是空的，就不要一直查）
+        const post = res && res.ok && res.tweet ? Object.assign(postFromApi(id, res.tweet), { src }) : null;
         if (post) {
-          readPosts.push(post);
+          // 空的副本：換成查回來的內容（保留社交標示，例如「某某轉推了」）。
+          // 等查詢的時候副本清單可能被整份換新（其他分頁或自己的寫入同步回來），所以在當下用來源 + ID 重新找位置
+          if (have) post.social = have.social || "";
+          const k = readPosts.findIndex((p) => p.id === id && srcOf(p) === src);
+          if (k >= 0) readPosts[k] = post;
+          else readPosts.push(post);
           saveReadSoon();
           update();
-        } else backfillFailed.add(id);
+        }
       }
     } finally {
       backfilling = false;
@@ -711,13 +760,19 @@
     // 依這一輪原本的順序；只畫在這個地方看過的（主題分頁不要出現為你推薦的貼文）；這一頁清單裡出現過的不重複畫
     const order = roundIds();
     const src = sourceKey(currentSurface());
-    if (cut && src === "foryou") {
-      const missing = order.filter((id) => !readPosts.some((p) => p.id === id) && !backfillFailed.has(id));
-      if (missing.length) backfill(missing);
+    if (cut) {
+      // 沒有副本的（只有為你推薦會有：這個功能之前算的）和空的副本，用 ID 查回內容
+      // 這個來源沒有副本的：只有為你推薦會這樣（這個功能之前算的，當時只有 ID）
+      const missing = order.filter((id) => {
+        if (backfillFailed.has(copyKey(src, id))) return false;
+        const p = findCopy(src, id);
+        return p ? thinCopy(p) : src === "foryou";
+      });
+      if (missing.length) backfill(missing, src);
     }
-    const byId = new Map(readPosts.map((p) => [p.id, p]));
-    const ordered = order.length ? order.map((id) => byId.get(id)).filter(Boolean) : readPosts;
-    const posts = cut ? ordered.filter((p) => (p.src || "foryou") === src && !liveIds.has(p.id)) : [];
+    const mine = new Map(readPosts.filter((p) => srcOf(p) === src).map((p) => [p.id, p]));
+    const ordered = order.length ? order.map((id) => mine.get(id)).filter(Boolean) : [...mine.values()];
+    const posts = cut ? ordered.filter((p) => !liveIds.has(p.id)) : [];
     if (!posts.length) {
       if (readBox && readBox.parentElement) readBox.remove();
       readSig = "";
@@ -728,7 +783,7 @@
       readBox.className = "xc-own xc-read";
       readBox.addEventListener("click", (e) => e.stopPropagation()); // 不要觸發 X 那一格原本的點擊（打開貼文）
     }
-    const sig = doomntI18n.lang + "|" + posts.map((p) => p.id).join(",");
+    const sig = doomntI18n.lang + "|" + readVersion + "|" + posts.map((p) => p.id).join(",");
     if (sig !== readSig) {
       readSig = sig;
       readBox.replaceChildren(readHeader(posts.length), ...posts.map(readCard));
@@ -775,7 +830,8 @@
     if (media.length) {
       const grid = el("div", "xc-read-media xc-n" + media.length);
       for (const src of media) grid.appendChild(readImg(src));
-      if (p.video) grid.appendChild(el("div", "xc-read-play", "▶"));
+      // 播放符號用 CSS 畫（不用「▶」字元：開了 Twemoji 時它會被畫成藍色方塊的表情符號）
+      if (p.video) grid.appendChild(el("div", "xc-read-play"));
       body.appendChild(grid);
     }
     if (p.card && (p.card.img || p.card.title)) {
@@ -1293,6 +1349,8 @@
     // xc-trend：趨勢的貼文頁（首頁、故事頁的封鎖規則另外寫在 style.css）
     setClass(root, "xc-trend", surf === "trend");
     setClass(root, "xc-story", surf === "story");
+    // 對話框（發文、看圖）開著：自己的浮動元素（計數器、倒數按鈕）不要蓋在對話框上面（style.css）
+    setClass(root, "xc-modal", modalOpen());
     if (budgets) setClass(root, "xc-blocked", locked());
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
     const inFollowing = surf === "following";
