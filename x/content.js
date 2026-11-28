@@ -35,7 +35,7 @@
   const VISIBLE_RATIO = 0.5; // 「追蹤中」：貼文至少這個比例在畫面裡才算看過（紅線用；共用額度是載入就算）
   const DWELL_MS = 1000; // 而且要停留這麼久
   const SEEN_ID_CAP = 500; // 「追蹤中」最多記住幾則看過的貼文
-  const COUNTED_ID_CAP = 300; // 額度最多記住幾則算過的貼文（跨輪不重複計算）
+  const COUNTED_ID_CAP = 300; // 每一份額度最多記住幾則算過的貼文（保險用；上限最大 LIMIT_MAX，一輪不會超過）
   const VISIT_GAP_MS = 30 * 60 * 1000; // 「追蹤中」隔這麼久沒看才算新的一次（重新整理、點進貼文再回來都還是同一次）
   const HEARTBEAT_MS = 30 * 1000; // 停在算額度的地方時多久記一次「最近還在看」
 
@@ -59,8 +59,9 @@
 
   // ---------- 額度狀態（chrome.storage.local 的 xBudgets，所有分頁共用） ----------
   //   xBudgets = { foryou: {…}, "topic:<圖示代碼>": {…}（每個釘選主題，見 topicKey）, …, news: {…}（趨勢和新聞貼文） }
-  //   每一份 = { count: 這一輪算了幾則, ids: [最近算過的貼文 ID，跨輪保留、最多 COUNTED_ID_CAP 則], lockedUntil, lastAt: 最近一次在看的時間 }
-  // ID 跨輪保留：解鎖時畫面上那幾則、重新整理後又排在最上面的那幾則，上一輪算過的就不再算。
+  //   每一份 = { count: 這一輪算了幾則, ids: [這一輪算過的貼文 ID（依順序）], lockedUntil, lastAt: 最近一次在看的時間 }
+  // ID 只記這一輪的：同一輪裡重複出現不重算；上一輪算過的，下一輪再出現就照算。
+  // （原本跨輪保留，結果主題的動態更新慢、同樣的貼文一直回來，每一輪都能免費多看很多：2026-11-28 Stocks 顯示了 75 則才截斷）
   // 主題分頁用它的圖示分辨（見 topicKey），調整釘選順序、換介面語言都還是同一份。
   // 舊版只有一份 xBudget（大家共用）：第一次讀到時搬成 foryou。
   // 另外把各份的 lockedUntil 記在 x.com 自己的 localStorage：chrome.storage 是非同步的，
@@ -96,7 +97,7 @@
     budgets[key] = normBudget(budgets[key], Date.now());
     budget = budgets[key];
   }
-  const fresh = (ids) => ({ count: 0, ids: ids || [], lockedUntil: 0, lastAt: 0 });
+  const fresh = () => ({ count: 0, ids: [], lockedUntil: 0, lastAt: 0 });
   function normBudget(b, now) {
     b = b && typeof b === "object" ? b : fresh();
     b = {
@@ -106,7 +107,9 @@
       lastAt: +b.lastAt || 0,
     };
     // 冷卻結束，或是很久沒看：新的一輪
-    if (b.lockedUntil ? now >= b.lockedUntil : b.lastAt && now - b.lastAt > IDLE_RESET_MS) return fresh(b.ids);
+    if (b.lockedUntil ? now >= b.lockedUntil : b.lastAt && now - b.lastAt > IDLE_RESET_MS) return fresh();
+    // 舊版跨輪保留的 ID：只留這一輪的（最後 count 個）
+    if (b.ids.length > b.count) b.ids = b.count ? b.ids.slice(-b.count) : [];
     return b;
   }
   const locked = () => !!budget && budget.lockedUntil > Date.now();
@@ -411,7 +414,7 @@
   // ---------- 算額度的地方：載入就算、第 BUDGET 則以後不顯示 ----------
   // 2026-11-28 改：原本是「一半在畫面裡、停留 1 秒」才算，但快速往下滑時每一則都停不到 1 秒，44 則只算了 2 則，額度等於沒用。
   // 現在：動態「載入」的貼文就算看過（由上往下，每一則第一次出現在清單裡時算一次）。
-  //   - 這一輪算過的（以及之前幾輪算過的，ids 跨輪保留）照常顯示，往回捲也看得到。
+  //   - 這一輪算過的照常顯示，往回捲也看得到。
   //   - 額度用完後，清單在第一則「沒算過」的貼文那裡切掉（跟紅線一樣的裁切），那一格換成「這一輪看完了」；
   //     不能一則一則藏：藏掉的格子高度變 0，X 會一直載入（見 style.css 的說明）。
   //   - 推廣貼文、推薦追蹤等沒有 ID 的格子不算也不擋。
@@ -671,7 +674,7 @@
   // ---------- 在切掉的那一格畫出這一輪看過、但現在不在清單上的貼文 ----------
   let readBox = null;
   let readSig = "";
-  // 這一輪算過的貼文 ID（依順序）：ids 是跨輪保留的，最後 count 個就是這一輪的
+  // 這一輪算過的貼文 ID（依順序）
   function roundIds() {
     return budget && budget.count > 0 ? budget.ids.slice(-budget.count) : [];
   }
