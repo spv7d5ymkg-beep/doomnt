@@ -24,6 +24,10 @@
   頁面裡的初始資料（`<script>`）、`history.state`、localStorage、分頁附近的 React 屬性**全部一樣**，網址也都是 `/home`。
   唯一的差別：**主題分頁被選取時名稱前面有一個 `<svg>` 圖示，列表沒有**（為你推薦、追蹤中被選取時也沒有）。
   只看到各一個樣本。列表自己的頁面是 `/i/lists/<id>`。
+- 貼文頁（`/<帳號>/status/<id>`）回覆下面的推薦貼文「Discover more／Sourced from across X」：不是每一則都有
+  （2026-11-28 試了 4 則都沒有，使用者給了一則有的）。清單裡回覆都是 article、「顯示回覆」沒有標題；推薦區塊開頭是一格
+  **只有 `h2[role="heading"]`、沒有 article** 的格子，後面全是推薦貼文。Doomn't 從這一格開始裁掉（`[data-xc-discover]`），
+  標題被虛擬清單拿掉時維持上次的裁切。
 - 對話框：發文（`/compose/post`）、看圖（`/status/<id>/photo/1`）等開著時網址會變，但底下原本的頁面還在；
   對話框是 `[aria-modal="true"]`（`role="dialog"`）。
 

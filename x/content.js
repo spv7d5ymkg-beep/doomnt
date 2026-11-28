@@ -1112,6 +1112,29 @@
     if (trendCells.length >= TREND_HEADLINES) wantCut(cells[0].parentElement, trendCells[TREND_HEADLINES - 1]);
   }
 
+  // ---------- 貼文頁：回覆下面的推薦貼文（「Discover more／Sourced from across X」）拿掉 ----------
+  // 版面：清單裡先是貼文本身和回覆（都是 article，「顯示回覆」那一格沒有標題），
+  // 接著一格只有 h2[role="heading"] 的標題（沒有 article），後面全是推薦貼文。不比對文字：以貼文頁清單裡第一個「有標題、沒有 article」的格子為界，
+  // 從那一格開始裁掉（跟紅線一樣的裁切，X 也就不會再往下載入推薦貼文）。2026-11-28 在使用者給的貼文上量的。
+  const isPostPage = () => /^\/[^/]+\/status\/\d+\/?$/.test(pageUrl().pathname);
+  let discoverPage = null; // 找到過標題的那一頁：往上捲很遠、標題那一格被虛擬清單拿掉時，維持上次的裁切
+  let discoverList = null;
+  function renderPostPage() {
+    const col = column();
+    const path = pageUrl().pathname;
+    const sec = isPostPage() && col && col.querySelector("section");
+    const head = sec
+      ? cellsInOrder(sec).find((c) => !c.querySelector("article") && c.querySelector('h2[role="heading"]'))
+      : null;
+    for (const el of document.querySelectorAll("[data-xc-discover]")) if (el !== head) el.removeAttribute("data-xc-discover");
+    if (head) {
+      if (!head.hasAttribute("data-xc-discover")) head.setAttribute("data-xc-discover", "");
+      discoverPage = path;
+      discoverList = head.parentElement;
+      wantCut(discoverList, head);
+    } else if (sec && discoverPage === path && discoverList && discoverList.isConnected) wantCut(discoverList, null);
+  }
+
   // ---------- 右側欄：「Today's News」和「What's happening」收在一個「顯示趨勢」後面 ----------
   // 新聞框：[data-testid="news_sidebar"] 的父元素；趨勢框：含 [data-testid="trend"] 的 section 的父元素（兩個都是圓角框）。
   // 按鈕放在第一個框的前面；換頁就重新收起來。展開後一樣只留標題（style.css）。
@@ -1406,6 +1429,7 @@
     renderFollowing(section, surf);
     renderExplore(surf);
     renderSidebar();
+    renderPostPage();
     applyCuts();
     scheduleUnlock();
     applyLook();

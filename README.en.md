@@ -47,6 +47,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - X's "Show N posts" button is replaced by a Doomn't countdown button: it shows how long until the next batch, then "Load 50 new posts" loads it
 - The budget also starts over after 2 hours away from those feeds; a "12 / 50" counter shows while you're on them
 - Following, your pinned Lists, search, notifications, messages and post pages keep working during the pause; the pause screen links to the headlines
+- On a post's page, the recommended posts under the replies (Discover more) are hidden
 - Explore opens with just the search box; trends sit behind "Show trending" and show as plain headlines (top 10 trends, no images or post counts). The sidebar's news and trends are collapsed the same way
 - Up to 10 news stories every 2 hours (reopening one doesn't count again); a story shows its summary, and the posts under it sit behind "Show posts" and count toward the shared budget
 - Following gets a red line where last visit's posts start; everything below it is hidden behind "You're caught up" (with a button to show them anyway). There is no line on your first visit

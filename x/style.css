@@ -462,3 +462,8 @@ html.xc-modal #xc-counter,
 html.xc-modal #xc-more-top {
   display: none !important;
 }
+
+/* 貼文頁回覆下面的推薦貼文：標題那一格的內容藏起來（高度變 0），清單從那裡裁掉（content.js 的 renderPostPage） */
+[data-xc-discover] > * {
+  display: none !important;
+}
