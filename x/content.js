@@ -70,6 +70,25 @@
   let budgets = null; // null = 還沒讀到
   let budget = null; // 目前所在的地方用的那一份（update() 一開始設定，見 useBudget）
   let budgetKey = null;
+  // 工具列小視窗的「貼文額度」開關（chrome.storage.local 的 xLimitsOn，預設開）。
+  // 關掉時：哪裡都不用額度（budget 一律是 null）→ 不計數、不鎖、不截斷、不顯示計數器和看過的貼文；新聞故事也不限則數、貼文不收起來。
+  // 已經記下的數字留著，重新打開時照原本的規則接著算（冷卻結束、或 2 小時沒看就是新的一輪）。
+  // 另外記在 localStorage（doomntXNoLimits），整頁載入時才不會照舊的鎖先把時間軸蓋住
+  const LOCAL_NO_LIMITS = "doomntXNoLimits";
+  let limitsOn = true;
+  try {
+    limitsOn = localStorage.getItem(LOCAL_NO_LIMITS) !== "1";
+  } catch {}
+  if (!limitsOn) root.classList.add("xc-nolimit");
+  function setLimitsOn(on) {
+    limitsOn = on;
+    try {
+      if (on) localStorage.removeItem(LOCAL_NO_LIMITS);
+      else localStorage.setItem(LOCAL_NO_LIMITS, "1");
+    } catch {}
+    setClass(root, "xc-nolimit", !on);
+    if (!on) root.classList.remove("xc-blocked", "xc-news-full");
+  }
   let limits = { foryou: FORYOU_BUDGET, topic: TOPIC_BUDGET, news: NEWS_BUDGET };
   function normLimits(l) {
     l = l && typeof l === "object" ? l : {};
@@ -90,7 +109,7 @@
   const keyOfSource = (src) => (!src || src === "foryou" ? "foryou" : /^(trend|story):/.test(src) ? "news" : src);
   function useBudget(key) {
     budgetKey = key;
-    if (!budgets || !key) {
+    if (!budgets || !key || !limitsOn) {
       budget = null;
       return;
     }
@@ -125,7 +144,7 @@
   }
   // 整頁載入時：首頁預設通常是「為你推薦」，它在冷卻中就先上鎖
   try {
-    if (+(JSON.parse(localStorage.getItem(LOCAL_LOCK) || "{}").foryou || 0) > Date.now()) root.classList.add("xc-blocked");
+    if (limitsOn && +(JSON.parse(localStorage.getItem(LOCAL_LOCK) || "{}").foryou || 0) > Date.now()) root.classList.add("xc-blocked");
     localStorage.removeItem("doomntXLockedUntil"); // 舊版的鍵
   } catch {}
 
@@ -179,7 +198,7 @@
     return n;
   }
   const newsResetAt = () => (news && news.windowStart ? news.windowStart + NEWS_WINDOW_MS : 0);
-  const newsLeft = () => (news ? Math.max(0, NEWS_STORY_CAP - news.ids.length) : NEWS_STORY_CAP);
+  const newsLeft = () => (news && limitsOn ? Math.max(0, NEWS_STORY_CAP - news.ids.length) : NEWS_STORY_CAP);
   function saveNews() {
     store({ xNews: news });
     try {
@@ -189,7 +208,7 @@
   }
   // 打開一則故事：還有額度（或這個時段已經打開過）就讓它看，回傳 true
   function openStory(id) {
-    if (!news) return true; // 還沒讀到設定：先讓 update() 等一下（見 renderStory）
+    if (!news || !limitsOn) return true; // 還沒讀到設定：先讓 update() 等一下（見 renderStory）；額度關掉：不限
     news = normNews(news, Date.now());
     if (news.ids.includes(id)) return true;
     if (news.ids.length >= NEWS_STORY_CAP) return false;
@@ -199,13 +218,14 @@
     return true;
   }
   try {
-    if (+localStorage.getItem(LOCAL_NEWS_FULL) > Date.now()) root.classList.add("xc-news-full");
+    if (limitsOn && +localStorage.getItem(LOCAL_NEWS_FULL) > Date.now()) root.classList.add("xc-news-full");
   } catch {}
 
   // ---------- 讀取設定，並跟著其他分頁的變動 ----------
   try {
-    chrome.storage.local.get({ xBudgets: null, xBudget: null, xLimits: null, xFollowing: null, xNews: null, xRead: null }, (r) => {
+    chrome.storage.local.get({ xBudgets: null, xBudget: null, xLimits: null, xLimitsOn: true, xFollowing: null, xNews: null, xRead: null }, (r) => {
       if (chrome.runtime.lastError) return;
+      setLimitsOn(r.xLimitsOn !== false);
       readPosts = normRead(r.xRead);
       limits = normLimits(r.xLimits);
       budgets = r.xBudgets && typeof r.xBudgets === "object" ? r.xBudgets : {};
@@ -231,6 +251,11 @@
       }
       if (changes.xLimits) {
         limits = normLimits(changes.xLimits.newValue);
+        update();
+      }
+      if (changes.xLimitsOn) {
+        setLimitsOn(changes.xLimitsOn.newValue !== false);
+        useBudget(budgetKey);
         update();
       }
       if (changes.xNews) {
@@ -517,6 +542,8 @@
     }
     if (!counted || !section || !budget) {
       limitId = null;
+      // 額度剛關掉（或換到不算額度的地方）：上一次切掉的那一格還原
+      if (section) for (const cell of section.querySelectorAll("[data-xc-limit]")) cell.removeAttribute("data-xc-limit");
       return null;
     }
     const now = Date.now();
@@ -1187,9 +1214,11 @@
     const box = nav && nav.parentElement;
     for (const el of document.querySelectorAll("[data-xc-story]")) if (el !== box) el.removeAttribute("data-xc-story");
     const allowed = id ? (news ? openStory(id) : !root.classList.contains("xc-news-full")) : true;
-    if (news) setClass(root, "xc-news-full", newsLeft() === 0);
+    if (news) setClass(root, "xc-news-full", limitsOn && newsLeft() === 0);
+    // 額度關掉：故事底下的貼文直接顯示（收起來是為了不讓沒按就載入的貼文算進額度）
+    const postsShown = storyPostsShown || !limitsOn;
     setClass(root, "xc-story-capped", !!id && !allowed);
-    setClass(root, "xc-story-closed", !!id && allowed && !storyPostsShown);
+    setClass(root, "xc-story-closed", !!id && allowed && !postsShown);
     if (!box) {
       if (storyBox && storyBox.parentElement) storyBox.remove();
       if (newsBlock && newsBlock.parentElement) newsBlock.remove();
@@ -1211,7 +1240,7 @@
       return;
     }
     if (newsBlock && newsBlock.parentElement) newsBlock.remove();
-    if (storyPostsShown) {
+    if (postsShown) {
       if (storyBox && storyBox.parentElement) storyBox.remove();
       return;
     }
@@ -1393,7 +1422,7 @@
     setClass(root, "xc-story", surf === "story");
     // 對話框（發文、看圖）開著：自己的浮動元素（計數器、倒數按鈕）不要蓋在對話框上面（style.css）
     setClass(root, "xc-modal", modalOpen());
-    if (budgets) setClass(root, "xc-blocked", locked());
+    if (budgets) setClass(root, "xc-blocked", locked()); // 額度關掉時 budget 是 null，不會鎖
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
     const inFollowing = surf === "following";
     if (inFollowing && lastSurface !== "following") {

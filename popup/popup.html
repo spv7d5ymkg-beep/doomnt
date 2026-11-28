@@ -86,14 +86,21 @@
     <summary><span class="title">X</span><span class="health-dot" data-health-dot="x"></span></summary>
     <div class="group-body">
       <div class="health" data-health="x"></div>
-      <div class="row static">
+      <label class="row">
+        <span class="text">
+          <span class="title" data-i18n="xLimitsOnTitle">貼文額度</span>
+          <span class="desc" data-i18n="xLimitsOnDesc">關掉後為你推薦、主題、趨勢和新聞都不限則數，也不計數</span>
+        </span>
+        <input type="checkbox" id="xLimitsOn" role="switch">
+      </label>
+      <div class="row static" data-x-limits>
         <span class="text">
           <span class="title" data-i18n="xBudgetTitle">為你推薦</span>
           <span class="desc" id="xBudgetDesc"></span>
         </span>
         <span class="budget-value" id="xBudget" aria-live="polite"></span>
       </div>
-      <div class="row static limits">
+      <div class="row static limits" data-x-limits>
         <span class="text">
           <span class="title" data-i18n="xLimitsTitle">每一輪最多幾則（用完暫停 2 小時）</span>
           <label class="limit"><span data-i18n="xLimitForYou">為你推薦</span><input type="range" id="xLimitForYou" min="10" max="200" step="10"><output for="xLimitForYou"></output></label>

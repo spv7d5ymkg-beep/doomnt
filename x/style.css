@@ -1,6 +1,7 @@
 /* X（x.com）：class 由 x/content.js 加在 <html> 上
    xc-home：在 /home；xc-tab-foryou／xc-tab-following／xc-tab-list／xc-tab-curated：首頁目前選的分頁；
-   xc-trend：趨勢的貼文頁；xc-story：新聞故事頁；xc-explore：Explore；xc-blocked：共用額度用完
+   xc-trend：趨勢的貼文頁；xc-story：新聞故事頁；xc-explore：Explore；xc-blocked：共用額度用完；
+   xc-nolimit：工具列小視窗把「貼文額度」關掉了（X 自己的「顯示 N 則新貼文」按鈕照常顯示）
    顏色：--xc-fg、--xc-bg 是 X 目前主題的前景、背景色（content.js 從 <body> 讀來），灰色是 X 自己的次要文字色 */
 
 /* ========== 收起清單（Explore、新聞故事頁） ========== */
@@ -31,12 +32,12 @@ html.xc-story.xc-blocked [data-xc-story] section [data-testid="cellInnerDiv"]:no
 }
 /* X 清單最上面那一格「顯示 N 則貼文」（cellInnerDiv 裡只有一個 button，沒有貼文、沒有任何 data-testid）：
    按了會把清單換成一批新貼文，看過的全部不見。在算額度的首頁分頁藏起來（藏格子的內容，格子剩 0 高，只有一格不會讓 X 一直載入） */
-html.xc-home:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not(:has(article, [data-testid])):has(button[role="button"]) > * {
+html.xc-home:not(.xc-nolimit):not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not(:has(article, [data-testid])):has(button[role="button"]) > * {
   display: none !important;
 }
 /* X 上方的「顯示 N 則新貼文」浮動按鈕（頭像＋箭頭）：在算額度的首頁分頁一律藏起來，改用 Doomn't 自己的按鈕（content.js 的 renderMore）。
    按了它會在最上面放一批新貼文；額度用完時它們都沒算過，清單從最上面切掉，看過的貼文全部不見 */
-html.xc-home:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
+html.xc-home:not(.xc-nolimit):not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
   display: none !important;
 }
 #xc-block,

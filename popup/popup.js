@@ -20,6 +20,7 @@ for (const [id, key, def] of [
   ["grayX", "grayX", false],
   ["xClassic", "xClassic", false],
   ["xTwemoji", "xTwemoji", false],
+  ["xLimitsOn", "xLimitsOn", true],
 ]) {
   const el = document.getElementById(id);
   chrome.storage.local.get({ [key]: def }, (r) => {
@@ -239,6 +240,14 @@ for (const [id, key] of [
     chrome.storage.local.set({ xLimits });
   });
 }
+// 額度關掉時（xLimitsOn = false）：狀態和滑桿收起來
+function showXLimits(on) {
+  for (const el of document.querySelectorAll("[data-x-limits]")) el.hidden = !on;
+}
+chrome.storage.local.get({ xLimitsOn: true }, (r) => showXLimits(r.xLimitsOn !== false));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.xLimitsOn) showXLimits(changes.xLimitsOn.newValue !== false);
+});
 chrome.storage.local.get({ xBudgets: null, xLimits: null, xNews: null }, (r) => {
   xBudgets = r.xBudgets;
   xLimits = { ...X_LIMITS, ...(r.xLimits || {}) };

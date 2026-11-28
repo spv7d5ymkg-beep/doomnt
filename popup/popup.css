@@ -338,3 +338,8 @@ select:focus-visible {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* X 的額度關掉時（popup.js 的 showXLimits）：狀態和滑桿收起來 */
+.row[hidden] {
+  display: none;
+}
