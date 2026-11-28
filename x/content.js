@@ -557,7 +557,8 @@
         changed = true;
       }
       if (id) liveNow.push(id);
-      // 已經算過、但副本是空的：貼文還在頁面上時重新抓一次（這時影片封面、圖片通常已經畫出來了）
+      // 已經算過、但副本是空的或沒有頭像：貼文還在頁面上時重新抓一次。
+      // X 只在貼文接近畫面時才畫頭像、影片封面和圖片；畫面下方先載入（也先算進額度）的貼文，存的時候常常還沒有（2026-11-28：100 則裡 17 則沒頭像）
       if (id && art && budget.ids.includes(id)) {
         const here = sourceKey(currentSurface());
         const i = readPosts.findIndex((p) => p.id === id && srcOf(p) === here);
@@ -565,6 +566,13 @@
           const again = copyPost(art, id);
           if (!thinCopy(again)) {
             readPosts[i] = Object.assign(again, { src: readPosts[i].src });
+            saveReadSoon();
+          }
+        } else if (i >= 0 && !readPosts[i].avatar) {
+          const img = own(art, '[data-testid="Tweet-User-Avatar"] img')[0];
+          const src = img && img.getAttribute("src");
+          if (src) {
+            readPosts[i].avatar = src;
             saveReadSoon();
           }
         }
@@ -687,7 +695,8 @@
     try {
       for (const id of ids) {
         const have = findCopy(src, id);
-        if ((have && !thinCopy(have)) || backfillFailed.has(copyKey(src, id))) continue;
+        const need = !have || thinCopy(have) || !have.avatar;
+        if (!need || backfillFailed.has(copyKey(src, id))) continue;
         const res = await new Promise((resolve) => {
           try {
             chrome.runtime.sendMessage({ type: "xTweet", id }, (r) => resolve(chrome.runtime.lastError ? null : r));
@@ -702,7 +711,9 @@
           // 等查詢的時候副本清單可能被整份換新（其他分頁或自己的寫入同步回來），所以在當下用來源 + ID 重新找位置
           if (have) post.social = have.social || "";
           const k = readPosts.findIndex((p) => p.id === id && srcOf(p) === src);
-          if (k >= 0) readPosts[k] = post;
+          // 副本有內容、只是沒頭像：只補頭像，其他照舊
+          if (k >= 0 && !thinCopy(readPosts[k])) readPosts[k].avatar = readPosts[k].avatar || post.avatar;
+          else if (k >= 0) readPosts[k] = post;
           else readPosts.push(post);
           saveReadSoon();
           update();
@@ -759,7 +770,10 @@
     }
     return post;
   }
+  // 同一個帳號的頭像（從所有副本裡找）：沒存到頭像的卡片先借用
+  let avatarOf = new Map();
   function renderRead(cut) {
+    avatarOf = new Map(readPosts.filter((p) => p.avatar && p.handle).map((p) => [p.handle, p.avatar]));
     // 依這一輪原本的順序；只畫在這個地方看過的（主題分頁不要出現為你推薦的貼文）；這一頁清單裡出現過的不重複畫
     const order = roundIds();
     const src = sourceKey(currentSurface());
@@ -769,7 +783,8 @@
       const missing = order.filter((id) => {
         if (backfillFailed.has(copyKey(src, id))) return false;
         const p = findCopy(src, id);
-        return p ? thinCopy(p) : src === "foryou";
+        // 沒頭像的：先借同一個帳號其他副本的頭像（下面 avatarOf），借不到才查
+        return p ? thinCopy(p) || (!p.avatar && !avatarOf.has(p.handle)) : src === "foryou";
       });
       if (missing.length) backfill(missing, src);
     }
@@ -823,7 +838,8 @@
     a.href = "/" + p.handle + "/status/" + p.id;
     if (p.social) a.appendChild(el("div", "xc-read-social", p.social));
     const row = el("div", "xc-read-row");
-    row.appendChild(p.avatar ? readImg(p.avatar, "xc-read-avatar") : el("div", "xc-read-avatar"));
+    const avatar = p.avatar || avatarOf.get(p.handle);
+    row.appendChild(avatar ? readImg(avatar, "xc-read-avatar") : el("div", "xc-read-avatar"));
     const body = el("div", "xc-read-body");
     const head = el("div", "xc-read-head");
     head.append(el("span", "xc-read-name", p.name), el("span", "xc-read-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
