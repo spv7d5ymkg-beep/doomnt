@@ -535,7 +535,7 @@
   let liveIds = new Set();
   let liveKey = "";
   function limitFeed(section, counted) {
-    const key = location.pathname + "|" + sourceKey(currentSurface());
+    const key = pageUrl().pathname + "|" + sourceKey(currentSurface()); // 對話框開著時網址會變，用原本那一頁的（見 pageUrl）
     if (key !== liveKey) {
       liveKey = key;
       liveIds = new Set();
@@ -862,7 +862,8 @@
   }
   function readCard(p) {
     const a = el("a", "xc-read-post");
-    a.href = "/" + p.handle + "/status/" + p.id;
+    // 讀不到帳號名稱時用 /i/status/<ID>（X 會自己轉到正確的網址）：不然網址變成「//status/…」，會被當成連到別的網站
+    a.href = (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
     if (p.social) a.appendChild(el("div", "xc-read-social", p.social));
     const row = el("div", "xc-read-row");
     const avatar = p.avatar || avatarOf.get(p.handle);

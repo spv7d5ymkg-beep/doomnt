@@ -192,7 +192,15 @@
     if (dead) return;
     // 分頁在背景時網站不會把內容畫出來，檢查會誤報：等回到前景
     if (document.hidden) return;
-    // Doomn't 自己的載入動畫還在：頁面還沒好
+    // Doomn't 自己的載入動畫還在，或是 Cloudflare 的「請稍候」驗證頁（4chan 常出現，通過後會自己重新載入）：頁面還沒好。
+    // 驗證頁不是網站本身，在那裡檢查一定失敗（2026-11-30 在 4chan 首頁遇到）
+    const challenge = document.querySelector(
+      '[id^="challenge-"], #cf-wrapper, .cf-turnstile, script[src*="/cdn-cgi/challenge-platform/"][src*="chl"]',
+    );
+    if (challenge) {
+      if (retry < MAX_RETRY) timer = setTimeout(() => run(retry + 1), RETRY_MS);
+      return;
+    }
     if (document.getElementById("igc-loader") && retry < MAX_RETRY) {
       timer = setTimeout(() => run(retry + 1), RETRY_MS);
       return;
