@@ -1270,7 +1270,9 @@
   function normPageSize(v) {
     return Math.min(PAGE_MAX, Math.max(PAGE_MIN, Math.round(+v) || PAGE_SIZE));
   }
-  const pageStates = new Map(); // 清單（pageKey）→ { page, first, tops: Map(ID → 上緣), bottoms: Map(ID → 下緣) }
+  // 清單（pageKey）→ { page, first: 最上面那一則, seq: [ID（依出現的先後）], known: Set, tops: Map(ID → 上緣), bottoms: Map(ID → 下緣), shownPage }
+  const pageStates = new Map();
+  const freshPages = () => ({ page: 0, first: null, seq: [], known: new Set(), tops: new Map(), bottoms: new Map(), shownPage: -1 });
   // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。
   // /帳號/media 是圖片格狀，不分頁
   const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|highlights|articles|superfollows))?\/?$/;
@@ -1309,20 +1311,20 @@
       return;
     }
     let st = pageStates.get(key);
-    if (!st) pageStates.set(key, (st = { page: 0, first: null, tops: new Map(), bottoms: new Map() }));
+    if (!st) pageStates.set(key, (st = freshPages()));
     // 清單被換成新的一批：最上面那一格在頁面上、而且第一則貼文不一樣了
     if (cellTop(cells[0]) < 1) {
       const firstArt = cells.map((c) => c.querySelector('article[data-testid="tweet"]')).find(Boolean);
       const first = firstArt && postId(firstArt);
       if (first) {
-        if (st.first && first !== st.first) {
-          st.page = 0;
-          st.tops = new Map();
-          st.bottoms = new Map();
-        }
+        if (st.first && first !== st.first) pageStates.set(key, (st = freshPages()));
         st.first = first;
       }
     }
+    // 順序用「第一次出現的先後」，不要每次依記下的位置重新排：
+    // 位置是在不同時間記的（X 之後會重新量高度），重新排的話順序會變，第 N 則換成別則，這一頁的上下界跟著跳（2026-12-02 量到）。
+    // X 只會往下載入新的格子（換成新的一批時上面會重設），所以新出現的依位置排好接在最後面就對了
+    const fresh = [];
     for (const cell of cells) {
       const art = cell.querySelector('article[data-testid="tweet"]');
       const id = art && postId(art);
@@ -1330,22 +1332,37 @@
       const top = cellTop(cell);
       st.tops.set(id, top);
       st.bottoms.set(id, Math.ceil(top + cell.offsetHeight));
+      if (!st.known.has(id)) {
+        st.known.add(id);
+        fresh.push([top, id]);
+      }
     }
-    const order = [...st.tops.keys()].sort((a, b) => st.tops.get(a) - st.tops.get(b));
+    fresh.sort((a, b) => a[0] - b[0]);
+    for (const [, id] of fresh) st.seq.push(id);
+    const seq = st.seq;
     const n = pageSize;
     // 頁數超過已經載入的範圍（例如每頁的則數調大了）：退回最後一個有貼文的頁
-    while (st.page > 0 && order.length <= st.page * n) st.page--;
-    const start = st.page > 0 ? st.bottoms.get(order[st.page * n - 1]) || 0 : 0;
-    const full = order.length >= (st.page + 1) * n;
-    if (full) wantCut(list, st.bottoms.get(order[(st.page + 1) * n - 1]));
+    while (st.page > 0 && seq.length <= st.page * n) st.page--;
+    // 這一頁從第一則的上緣開始、到最後一則的下緣為止（兩頁之間的推薦追蹤等格子不顯示）
+    const start = st.page > 0 ? st.tops.get(seq[st.page * n]) || 0 : 0;
+    const full = seq.length >= (st.page + 1) * n;
+    if (full) wantCut(list, st.bottoms.get(seq[(st.page + 1) * n - 1]));
     // 上面：往上移到這一頁開始的位置
     if (pagedList && pagedList !== list) clearPageShift();
     if (start > 0) {
+      // 同一頁裡開始的位置變了（X 重新量了上一頁的貼文高度，這一頁第一則跟著上下移）：
+      // 容器跟著移，同時把捲動位置反方向調整同樣的距離，畫面上的貼文才不會跳。
+      // （瀏覽器自己的捲動錨定不會幫忙：容器的 margin 改變時捲動錨定會暫停）
+      const prev = st.shownPage === st.page && pagedList === list ? parseFloat(list.style.getPropertyValue("--xc-page-top")) : NaN;
       pagedList = list;
       if (!list.hasAttribute("data-xc-page")) list.setAttribute("data-xc-page", "");
       const v = start + "px";
-      if (list.style.getPropertyValue("--xc-page-top") !== v) list.style.setProperty("--xc-page-top", v);
+      if (list.style.getPropertyValue("--xc-page-top") !== v) {
+        list.style.setProperty("--xc-page-top", v);
+        if (prev > 0 && window.scrollY > 0) window.scrollBy(0, -(start - prev));
+      }
     } else clearPageShift();
+    st.shownPage = st.page;
     // 分頁按鈕：放在清單（section）後面；這一頁還在載入、而且是第 1 頁時不顯示
     if (!pager) {
       pager = document.createElement("nav");
