@@ -137,7 +137,7 @@
   從貼文回上一頁：頁數還在，但 X 自己還原的捲動位置會差一些。
 
 ## 3a2. 右欄拿掉、中間加寬（2026-12-02）
-- 右欄 `[data-testid="sidebarColumn"]` 直接 display: none。中間的 `primaryColumn` 有 max-width 600px，往下第 2 層的 div（class 亂碼）也有，
+- 右欄 `[data-testid="sidebarColumn"]` 直接 display: none。中間的 `primaryColumn` 有 max-width 600px，往下第 2 層（首頁）／第 4 層（個人頁）的 div（class 亂碼）也有，
   兩個都要拿掉清單才會變寬；後者用 JS 找 computed max-width 600px 的元素加 `data-xc-wide`。X 的虛擬清單會自己重新量每格的高度。
 - 私訊（/messages、/i/chat）是另一種版面，不加 `html.xc-wide`。
 

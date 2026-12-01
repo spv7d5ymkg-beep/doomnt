@@ -1606,8 +1606,8 @@
   }
 
   // ---------- 中間那欄加寬：裡面還有一層 max-width 600px 的容器（class 是亂碼） ----------
-  // 2026-12-02 量：primaryColumn 本身 max-width 600px，往下第 2 層的 div 也是；只拿掉 primaryColumn 的話，清單還是 600px 置中。
-  // 所以掃 primaryColumn 往下 3 層，computed max-width 是 600px 的加上 data-xc-wide（style.css 拿掉上限）。看過的元素記著，不重複算。
+  // 2026-12-02 量：primaryColumn 本身 max-width 600px，首頁往下第 2 層、個人頁第 4 層的 div 也是；只拿掉 primaryColumn 的話，清單還是 600px 置中。
+  // 所以掃 primaryColumn 往下 5 層，computed max-width 是 600px 的加上 data-xc-wide（style.css 拿掉上限）。看過的元素記著，不重複算。
   const widthChecked = new WeakSet();
   function widenColumn() {
     if (!root.classList.contains("xc-wide")) return;
@@ -1619,7 +1619,7 @@
           widthChecked.add(c);
           if (getComputedStyle(c).maxWidth === "600px") c.setAttribute("data-xc-wide", "");
         }
-        if (depth < 3) walk(c, depth + 1);
+        if (depth < 5) walk(c, depth + 1);
       }
     };
     walk(col, 1);
