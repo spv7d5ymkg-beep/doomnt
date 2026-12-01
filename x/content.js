@@ -1180,10 +1180,10 @@
   }
 
   // ---------- 貼文清單不顯示圖片、影片、連結預覽圖（點進貼文才看得到） ----------
-  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖換成一行小標示（「2 張圖片」「影片」「連結：標題」），點了會打開貼文。
+  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖都藏起來，作者那一行的時間後面加小圖示（🖼️ 🎬 🔗），點貼文打開才看得到。
   // 例外：貼文頁上那則貼文本身（ID 跟網址一樣）照常顯示，包含它引用的貼文的圖。回覆和上面的對話一樣拿掉。
   // 找要藏的範圍：從圖片元素往上爬，爬到「再上一層就會包含文字、作者、按鈕列或引用的貼文」為止，所以引用的貼文的文字留著、只藏它的圖。
-  // 小的連結卡片（左邊小圖、右邊文字）只藏小圖；大的連結卡片標題疊在圖上，整張換成「連結：標題」。
+  // 小的連結卡片（左邊小圖、右邊文字）只藏小圖；大的連結卡片標題疊在圖上，整張藏起來（🔗）。
   // 2026-12-01 量的：照片 [data-testid="tweetPhoto"]、影片 videoComponent／videoPlayer、連結卡片 card.wrapper（大圖 card.layoutLarge.media、小圖 card.layoutSmall.media）。
   const MEDIA_SEL = '[data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"]';
   const STOP_SEL = '[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"]';
@@ -1198,53 +1198,62 @@
     }
     return box;
   }
-  function mediaLabel(box) {
+  // 圖片那一塊整個藏起來（data-xc-media），改在作者那一行（時間後面）加小圖示：🖼️（多張是 🖼️×3）、🎬 影片、🔗 連結卡片。
+  // 圖示用 CSS 的 ::after 畫在 User-Name 上（data-xc-emoji），不在 X 的元素裡插入節點。引用的貼文的圖，圖示加在引用的貼文的作者那一行
+  const EMOJI_PHOTO = "\u{1F5BC}\uFE0F";
+  const EMOJI_VIDEO = "\u{1F3AC}";
+  const EMOJI_LINK = "\u{1F517}";
+  function mediaEmoji(box) {
     const video = box.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]');
     const photos = [...box.querySelectorAll('[data-testid="tweetPhoto"]')].filter(
       (ph) => !ph.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"], video'),
     ).length;
     const parts = [];
-    if (photos) parts.push(t("xMediaPhotos", { n: photos }));
-    if (video) parts.push(t("xMediaVideo"));
-    return parts.join(" · ") || t("xMediaPhotos", { n: 1 });
+    if (photos) parts.push(EMOJI_PHOTO + (photos > 1 ? "\u00D7" + photos : ""));
+    if (video) parts.push(EMOJI_VIDEO);
+    return parts.length ? parts : [EMOJI_PHOTO];
   }
-  function markMedia(box, label) {
-    if (box.getAttribute("data-xc-media") !== label) box.setAttribute("data-xc-media", label);
+  // 這一塊屬於哪一行作者：在引用的貼文（div[role="link"]）裡就是引用的那一行，不然是貼文自己的
+  function nameLineOf(box, art) {
+    const quote = box.closest('div[role="link"]');
+    if (quote && art.contains(quote)) return quote.querySelector('[data-testid="User-Name"]');
+    return own(art, '[data-testid="User-Name"]')[0] || null;
   }
   function hideMedia() {
     const focal = isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null;
     const boxes = new Set();
+    const emojis = new Map(); // User-Name → [圖示, …]
+    const add = (box, art, list) => {
+      boxes.add(box);
+      if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
+      const line = list.length && nameLineOf(box, art);
+      if (line) emojis.set(line, (emojis.get(line) || []).concat(list));
+    };
     for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
       if (focal && postId(art) === focal) continue;
       for (const card of art.querySelectorAll('[data-testid="card.wrapper"]')) {
         const small = card.querySelector('[data-testid="card.layoutSmall.media"]');
         if (small) {
-          // 小卡片：只藏左邊的小圖，不加標示（標題本來就在旁邊）
-          markMedia(small, "");
-          boxes.add(small);
+          add(small, art, []); // 小卡片：只藏左邊的小圖（標題本來就在旁邊），不加圖示
           continue;
         }
-        if (!card.querySelector('[data-testid="card.layoutLarge.media"], [data-testid="videoComponent"], [data-testid="videoPlayer"]')) continue;
-        let label;
-        if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) label = t("xMediaVideo");
-        else {
-          // 大卡片的標題疊在圖上：抄卡片自己的文字（第一段）放進標示
-          const title = [...card.querySelectorAll("span")].map((sp) => sp.textContent.trim()).find(Boolean) || "";
-          label = title ? t("xMediaLinkTitle", { title }) : t("xMediaLink");
-        }
-        markMedia(card, label);
-        boxes.add(card);
+        if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) add(card, art, [EMOJI_VIDEO]);
+        else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, art, [EMOJI_LINK]);
       }
       for (const m of art.querySelectorAll(MEDIA_SEL)) {
         if (m.closest('[data-testid="card.wrapper"]')) continue;
         const box = mediaBox(m, art);
         if (boxes.has(box)) continue;
-        boxes.add(box);
-        markMedia(box, mediaLabel(box));
+        add(box, art, mediaEmoji(box));
       }
     }
     // 不再需要藏的（例如換頁後變成貼文頁的那則本身）：拿掉標記
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
+    for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
+    for (const [line, list] of emojis) {
+      const v = list.join(" ");
+      if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
+    }
   }
 
   // ---------- 貼文清單分頁（跟 YouTube 訂閱內容一樣） ----------

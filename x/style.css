@@ -470,30 +470,18 @@ html.xc-modal #xc-more-top {
 }
 
 /* ========== 貼文清單不顯示圖片、影片、連結預覽圖（content.js 的 hideMedia） ========== */
-/* [data-xc-media] 是圖片那一塊（值是標示文字，例如「2 張圖片」）：裡面的東西藏起來，換成一行小標示，點了照常打開貼文 */
+/* [data-xc-media] 是圖片那一塊：整個不顯示（在貼文格子裡面，不是格子本身，不影響 X 的虛擬清單）。
+   作者那一行（User-Name）的 data-xc-emoji 是圖示（🖼️×2 🎬 🔗），畫在時間後面 */
 [data-xc-media] {
-  height: auto !important;
-  min-height: 0 !important;
-  padding-bottom: 0 !important;
-}
-[data-xc-media] > * {
   display: none !important;
 }
-[data-xc-media]::before {
-  content: attr(data-xc-media);
-  display: block;
-  overflow: hidden;
-  padding: 6px 12px;
-  border: 1px solid rgba(113, 118, 123, 0.4);
-  border-radius: 12px;
+[data-xc-emoji]::after {
+  content: attr(data-xc-emoji);
+  flex-shrink: 0;
+  margin-left: 6px;
   color: rgb(113, 118, 123);
-  font: 400 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
-  text-overflow: ellipsis;
+  font-size: 14px;
   white-space: nowrap;
-}
-/* 小的連結卡片：只藏左邊的小圖，旁邊的文字照常顯示 */
-[data-xc-media=""] {
-  display: none !important;
 }
 
 /* ========== 貼文清單分頁（content.js 的 renderPages） ========== */
