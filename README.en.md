@@ -11,6 +11,8 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - Subscriptions are split into pages of 15 videos with "← Previous / Next →" buttons instead of endless scrolling
 - Text-only lists across the site: subscriptions, search results, channel pages, playlists, Watch Later, history, the You page and the playlist panel on the watch page drop thumbnails and playlist covers, one video per row (title; channel • views • upload time • length)
 - Subscriptions drop the "Most relevant" shelf; a red line separates today's uploads from earlier ones, labeled "EARLIER"
+- Post lists (home, profiles, lists, search results) show no images, videos or link preview images, just a small label like "Images: 2", "Video" or "Link: title"; open a post to see them
+- These lists are split into pages of 50 posts with "← Previous / Next →" instead of endless scrolling; change the page size with a slider in the toolbar popup (10–100)
 - Avatars and channel banners still show; video rows get the channel's small avatar before its name. Blocks that feature other channels (featured channels, channels in search results) are one per row like videos, with the subscribe button next to the name
 - The top of a channel page (banner, channel info, tab bar) scrolls away with the page instead of collapsing in layers or overlapping the content below; hovering a video doesn't autoplay a preview
 - Removes recommended videos next to the player, end-screen suggestions and autoplay; turns off ambient mode (the glow around videos in dark mode)

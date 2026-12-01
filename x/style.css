@@ -468,3 +468,76 @@ html.xc-modal #xc-more-top {
 [data-xc-discover] > * {
   display: none !important;
 }
+
+/* ========== 貼文清單不顯示圖片、影片、連結預覽圖（content.js 的 hideMedia） ========== */
+/* [data-xc-media] 是圖片那一塊（值是標示文字，例如「2 張圖片」）：裡面的東西藏起來，換成一行小標示，點了照常打開貼文 */
+[data-xc-media] {
+  height: auto !important;
+  min-height: 0 !important;
+  padding-bottom: 0 !important;
+}
+[data-xc-media] > * {
+  display: none !important;
+}
+[data-xc-media]::before {
+  content: attr(data-xc-media);
+  display: block;
+  overflow: hidden;
+  padding: 6px 12px;
+  border: 1px solid rgba(113, 118, 123, 0.4);
+  border-radius: 12px;
+  color: rgb(113, 118, 123);
+  font: 400 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 小的連結卡片：只藏左邊的小圖，旁邊的文字照常顯示 */
+[data-xc-media=""] {
+  display: none !important;
+}
+
+/* ========== 貼文清單分頁（content.js 的 renderPages） ========== */
+/* 第 2 頁以後：清單往上移到這一頁開始的位置，移上去的部分切掉（下面的界線是 [data-xc-cut]） */
+[data-xc-page] {
+  margin-top: calc(-1 * var(--xc-page-top)) !important;
+  clip-path: inset(var(--xc-page-top) 0 0 0);
+}
+#xc-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 32px 16px 48px;
+  border-top: 1px solid rgba(113, 118, 123, 0.3);
+  color: rgb(113, 118, 123);
+  font: 400 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+}
+#xc-pager[hidden] {
+  display: none;
+}
+#xc-pager button {
+  padding: 8px 18px;
+  border: 1px solid rgba(113, 118, 123, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xc-fg, #0f1419);
+  font: 700 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  cursor: pointer;
+}
+#xc-pager button:hover:not(:disabled) {
+  background: rgba(113, 118, 123, 0.12);
+}
+/* 「下一頁」：反白，最醒目（跟 YouTube 的分頁一樣） */
+#xc-pager button[data-go="1"] {
+  border-color: var(--xc-fg, #0f1419);
+  background: var(--xc-fg, #0f1419);
+  color: var(--xc-bg, #fff);
+}
+#xc-pager button[data-go="1"]:hover:not(:disabled) {
+  opacity: 0.85;
+  background: var(--xc-fg, #0f1419);
+}
+#xc-pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

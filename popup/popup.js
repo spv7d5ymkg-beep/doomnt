@@ -240,6 +240,17 @@ for (const [id, key] of [
     chrome.storage.local.set({ xLimits });
   });
 }
+// X 貼文清單每頁幾則（xPageSize，10～100，預設 50；x/content.js 跟著改）
+{
+  const input = document.getElementById("xPageSize");
+  const out = input.nextElementSibling;
+  chrome.storage.local.get({ xPageSize: 50 }, (r) => {
+    input.value = r.xPageSize;
+    out.textContent = input.value;
+  });
+  input.addEventListener("input", () => (out.textContent = input.value));
+  input.addEventListener("change", () => chrome.storage.local.set({ xPageSize: +input.value }));
+}
 // 額度關掉時（xLimitsOn = false）：狀態和滑桿收起來
 function showXLimits(on) {
   for (const el of document.querySelectorAll("[data-x-limits]")) el.hidden = !on;

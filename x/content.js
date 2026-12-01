@@ -32,6 +32,9 @@
   const NEWS_STORY_CAP = 10; // 每個時段最多打開幾則新聞故事
   const NEWS_WINDOW_MS = 2 * 60 * 60 * 1000; // 時段長度：從打開第一則開始算
   const TREND_HEADLINES = 10; // Explore 展開後最多顯示幾個趨勢
+  const PAGE_SIZE = 50; // 貼文清單每頁幾則的預設值（工具列小視窗的滑桿可以改，存在 xPageSize，範圍 PAGE_MIN～PAGE_MAX）
+  const PAGE_MIN = 10;
+  const PAGE_MAX = 100;
   const VISIBLE_RATIO = 0.5; // 「追蹤中」：貼文至少這個比例在畫面裡才算看過（紅線用；共用額度是載入就算）
   const DWELL_MS = 1000; // 而且要停留這麼久
   const SEEN_ID_CAP = 500; // 「追蹤中」最多記住幾則看過的貼文
@@ -223,8 +226,9 @@
 
   // ---------- 讀取設定，並跟著其他分頁的變動 ----------
   try {
-    chrome.storage.local.get({ xBudgets: null, xBudget: null, xLimits: null, xLimitsOn: true, xFollowing: null, xNews: null, xRead: null }, (r) => {
+    chrome.storage.local.get({ xBudgets: null, xBudget: null, xLimits: null, xLimitsOn: true, xFollowing: null, xNews: null, xRead: null, xPageSize: PAGE_SIZE }, (r) => {
       if (chrome.runtime.lastError) return;
+      pageSize = normPageSize(r.xPageSize);
       setLimitsOn(r.xLimitsOn !== false);
       readPosts = normRead(r.xRead);
       limits = normLimits(r.xLimits);
@@ -251,6 +255,10 @@
       }
       if (changes.xLimits) {
         limits = normLimits(changes.xLimits.newValue);
+        update();
+      }
+      if (changes.xPageSize) {
+        pageSize = normPageSize(changes.xPageSize.newValue);
         update();
       }
       if (changes.xLimitsOn) {
@@ -1053,9 +1061,12 @@
   // ---------- 裁掉清單後半段（紅線以下、Explore 第 10 個趨勢以後） ----------
   // X 的清單每一格都是絕對定位（translateY），藏起來會留下一大片空白，所以把容器高度裁到某一格的底部（style.css 的 [data-xc-cut]）。
   // 每次檢查時各功能用 wantCut 登記，最後 applyCuts 一起套用、拿掉不需要的
-  let cutsWanted = new Map(); // 容器 → 最後一格（null = 那一格暫時不在頁面上，維持上次的高度）
+  // 同一個容器可能同時有好幾個功能要裁（額度、紅線、分頁）：取最上面的那個。
+  // 每一個要求可以是：最後一格（裁到它的底部）、一個高度（px）、或 null（那一格暫時不在頁面上，維持上次的高度）
+  let cutsWanted = new Map(); // 容器 → [要求, …]
   function wantCut(list, lastCell) {
-    cutsWanted.set(list, lastCell);
+    if (!cutsWanted.has(list)) cutsWanted.set(list, []);
+    cutsWanted.get(list).push(lastCell);
   }
   function applyCuts() {
     for (const el of document.querySelectorAll("[data-xc-cut]")) {
@@ -1063,12 +1074,13 @@
       el.removeAttribute("data-xc-cut");
       el.style.removeProperty("--xc-cut");
     }
-    for (const [list, cell] of cutsWanted) {
+    for (const [list, wants] of cutsWanted) {
       if (!list.hasAttribute("data-xc-cut")) list.setAttribute("data-xc-cut", "");
-      if (!cell) continue;
-      const m = cell.style.transform.match(/translateY\(([-\d.]+)px\)/);
-      const top = m ? parseFloat(m[1]) : cell.offsetTop;
-      const cut = Math.ceil(top + cell.offsetHeight) + "px";
+      const px = wants
+        .filter((w) => w !== null)
+        .map((w) => (typeof w === "number" ? w : Math.ceil(cellTop(w) + w.offsetHeight)));
+      if (!px.length) continue; // 只有 null：維持上次的高度
+      const cut = Math.min(...px) + "px";
       if (list.style.getPropertyValue("--xc-cut") !== cut) list.style.setProperty("--xc-cut", cut);
     }
     cutsWanted = new Map();
@@ -1161,6 +1173,192 @@
       discoverList = head.parentElement;
       wantCut(discoverList, head);
     } else if (sec && discoverPage === path && discoverList && discoverList.isConnected) wantCut(discoverList, null);
+  }
+
+  // ---------- 貼文清單不顯示圖片、影片、連結預覽圖（點進貼文才看得到） ----------
+  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖換成一行小標示（「2 張圖片」「影片」「連結：標題」），點了會打開貼文。
+  // 例外：貼文頁上那則貼文本身（ID 跟網址一樣）照常顯示，包含它引用的貼文的圖。回覆和上面的對話一樣拿掉。
+  // 找要藏的範圍：從圖片元素往上爬，爬到「再上一層就會包含文字、作者、按鈕列或引用的貼文」為止，所以引用的貼文的文字留著、只藏它的圖。
+  // 小的連結卡片（左邊小圖、右邊文字）只藏小圖；大的連結卡片標題疊在圖上，整張換成「連結：標題」。
+  // 2026-12-01 量的：照片 [data-testid="tweetPhoto"]、影片 videoComponent／videoPlayer、連結卡片 card.wrapper（大圖 card.layoutLarge.media、小圖 card.layoutSmall.media）。
+  const MEDIA_SEL = '[data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"]';
+  const STOP_SEL = '[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"]';
+  function mediaBox(media, art) {
+    let box = media;
+    for (let p = box.parentElement; p && p !== art; p = p.parentElement) {
+      if (p.querySelector(STOP_SEL)) break;
+      // 外面是引用的貼文（div[role="link"]）但自己不在裡面：不能再往上
+      const q = p.querySelector('div[role="link"]');
+      if (q && !q.contains(media)) break;
+      box = p;
+    }
+    return box;
+  }
+  function mediaLabel(box) {
+    const video = box.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]');
+    const photos = [...box.querySelectorAll('[data-testid="tweetPhoto"]')].filter(
+      (ph) => !ph.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"], video'),
+    ).length;
+    const parts = [];
+    if (photos) parts.push(t("xMediaPhotos", { n: photos }));
+    if (video) parts.push(t("xMediaVideo"));
+    return parts.join(" · ") || t("xMediaPhotos", { n: 1 });
+  }
+  function markMedia(box, label) {
+    if (box.getAttribute("data-xc-media") !== label) box.setAttribute("data-xc-media", label);
+  }
+  function hideMedia() {
+    const focal = isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null;
+    const boxes = new Set();
+    for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
+      if (focal && postId(art) === focal) continue;
+      for (const card of art.querySelectorAll('[data-testid="card.wrapper"]')) {
+        const small = card.querySelector('[data-testid="card.layoutSmall.media"]');
+        if (small) {
+          // 小卡片：只藏左邊的小圖，不加標示（標題本來就在旁邊）
+          markMedia(small, "");
+          boxes.add(small);
+          continue;
+        }
+        if (!card.querySelector('[data-testid="card.layoutLarge.media"], [data-testid="videoComponent"], [data-testid="videoPlayer"]')) continue;
+        let label;
+        if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) label = t("xMediaVideo");
+        else {
+          // 大卡片的標題疊在圖上：抄卡片自己的文字（第一段）放進標示
+          const title = [...card.querySelectorAll("span")].map((sp) => sp.textContent.trim()).find(Boolean) || "";
+          label = title ? t("xMediaLinkTitle", { title }) : t("xMediaLink");
+        }
+        markMedia(card, label);
+        boxes.add(card);
+      }
+      for (const m of art.querySelectorAll(MEDIA_SEL)) {
+        if (m.closest('[data-testid="card.wrapper"]')) continue;
+        const box = mediaBox(m, art);
+        if (boxes.has(box)) continue;
+        boxes.add(box);
+        markMedia(box, mediaLabel(box));
+      }
+    }
+    // 不再需要藏的（例如換頁後變成貼文頁的那則本身）：拿掉標記
+    for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
+  }
+
+  // ---------- 貼文清單分頁（跟 YouTube 訂閱內容一樣） ----------
+  // 首頁每個分頁、個人頁、列表、搜尋結果：每頁 pageSize 則貼文，清單最後是「← 上一頁　第 N 頁　下一頁 →」，不再無限往下滑。
+  // X 的清單是虛擬清單（每一格絕對定位，離畫面遠的格子會被拿掉），不能把前幾頁的格子藏起來（高度變 0 會讓 X 一直載入，見 style.css）。
+  // 做法：
+  //   - 下面：跟額度、紅線一樣把容器高度裁到這一頁最後一則的底部（wantCut），頁面捲不下去，X 也就不會再往下載入。
+  //   - 上面：容器往上移（margin-top 負的這一頁開始的位置），再用 clip-path 切掉移到上面的部分。
+  //     X 的虛擬清單是看格子實際在畫面上的位置決定要畫哪些（2026-12-01 量過：往上移 8000px 後，畫面裡畫出來的是 8000px 那一段），所以照常運作。
+  // 每一則的位置（translateY）和高度在它出現時記下來（離開畫面被拿掉後還知道在哪裡），依位置排出順序、算出每一頁的上下界。
+  // X 把清單換成新的一批（按了 X 的「顯示 N 則新貼文」、重新整理）時，最上面那一則會變：回到第 1 頁重新記。
+  // 頁數記在這個分頁的記憶體裡：點進貼文再回上一頁還在同一頁；重新整理回到第 1 頁。
+  let pageSize = PAGE_SIZE;
+  function normPageSize(v) {
+    return Math.min(PAGE_MAX, Math.max(PAGE_MIN, Math.round(+v) || PAGE_SIZE));
+  }
+  const pageStates = new Map(); // 清單（pageKey）→ { page, first, tops: Map(ID → 上緣), bottoms: Map(ID → 下緣) }
+  // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。
+  // /帳號/media 是圖片格狀，不分頁
+  const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|highlights|articles|superfollows))?\/?$/;
+  function pageKey() {
+    const u = pageUrl();
+    const path = u.pathname;
+    if (path === "/home") {
+      const list = tabList();
+      const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+      const i = tabs.findIndex((el) => el.getAttribute("aria-selected") === "true");
+      if (i < 0) return null;
+      return "home|" + i + "|" + (topicKey(tabs[i]) || "");
+    }
+    if (path === "/search") return "search|" + u.search;
+    if (/^\/i\/lists\/\d+\/?$/.test(path)) return "list|" + path;
+    if (PROFILE_RE.test(path) && column() && column().querySelector('[data-testid="UserName"]')) return "profile|" + path;
+    return null;
+  }
+  let pager = null;
+  let pagedList = null; // 目前移動過的容器（換頁面時還原）
+  function clearPageShift() {
+    if (pagedList) {
+      pagedList.removeAttribute("data-xc-page");
+      pagedList.style.removeProperty("--xc-page-top");
+      pagedList = null;
+    }
+  }
+  function renderPages() {
+    const key = pageKey();
+    const section = key ? timelineSection() : null;
+    const cells = section ? cellsInOrder(section) : [];
+    const list = cells[0] && cells[0].parentElement;
+    if (!list) {
+      clearPageShift();
+      if (pager && pager.parentElement) pager.remove();
+      return;
+    }
+    let st = pageStates.get(key);
+    if (!st) pageStates.set(key, (st = { page: 0, first: null, tops: new Map(), bottoms: new Map() }));
+    // 清單被換成新的一批：最上面那一格在頁面上、而且第一則貼文不一樣了
+    if (cellTop(cells[0]) < 1) {
+      const firstArt = cells.map((c) => c.querySelector('article[data-testid="tweet"]')).find(Boolean);
+      const first = firstArt && postId(firstArt);
+      if (first) {
+        if (st.first && first !== st.first) {
+          st.page = 0;
+          st.tops = new Map();
+          st.bottoms = new Map();
+        }
+        st.first = first;
+      }
+    }
+    for (const cell of cells) {
+      const art = cell.querySelector('article[data-testid="tweet"]');
+      const id = art && postId(art);
+      if (!id) continue;
+      const top = cellTop(cell);
+      st.tops.set(id, top);
+      st.bottoms.set(id, Math.ceil(top + cell.offsetHeight));
+    }
+    const order = [...st.tops.keys()].sort((a, b) => st.tops.get(a) - st.tops.get(b));
+    const n = pageSize;
+    // 頁數超過已經載入的範圍（例如每頁的則數調大了）：退回最後一個有貼文的頁
+    while (st.page > 0 && order.length <= st.page * n) st.page--;
+    const start = st.page > 0 ? st.bottoms.get(order[st.page * n - 1]) || 0 : 0;
+    const full = order.length >= (st.page + 1) * n;
+    if (full) wantCut(list, st.bottoms.get(order[(st.page + 1) * n - 1]));
+    // 上面：往上移到這一頁開始的位置
+    if (pagedList && pagedList !== list) clearPageShift();
+    if (start > 0) {
+      pagedList = list;
+      if (!list.hasAttribute("data-xc-page")) list.setAttribute("data-xc-page", "");
+      const v = start + "px";
+      if (list.style.getPropertyValue("--xc-page-top") !== v) list.style.setProperty("--xc-page-top", v);
+    } else clearPageShift();
+    // 分頁按鈕：放在清單（section）後面；這一頁還在載入、而且是第 1 頁時不顯示
+    if (!pager) {
+      pager = document.createElement("nav");
+      pager.id = "xc-pager";
+      pager.className = "xc-own";
+      pager.innerHTML = '<button type="button" data-go="-1"></button><span></span><button type="button" data-go="1"></button>';
+      pager.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const btn = e.target.closest("button[data-go]");
+        if (!btn || btn.disabled) return;
+        const s2 = pageStates.get(pageKey());
+        if (!s2) return;
+        s2.page = Math.max(0, s2.page + Number(btn.dataset.go));
+        update();
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
+    }
+    const show = full || st.page > 0;
+    if (pager.hidden !== !show) pager.hidden = !show;
+    const [prev, label, next] = pager.children;
+    if (prev.disabled !== (st.page === 0)) prev.disabled = st.page === 0;
+    if (next.disabled !== !full) next.disabled = !full;
+    setText(prev, t("prev"));
+    setText(label, t("page", { n: st.page + 1 }));
+    setText(next, t("next"));
+    if (section.nextElementSibling !== pager) section.after(pager);
   }
 
   // ---------- 右側欄：「Today's News」和「What's happening」收在一個「顯示趨勢」後面 ----------
@@ -1460,6 +1658,8 @@
     renderExplore(surf);
     renderSidebar();
     renderPostPage();
+    renderPages();
+    hideMedia();
     applyCuts();
     scheduleUnlock();
     applyLook();

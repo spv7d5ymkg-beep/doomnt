@@ -126,6 +126,16 @@
 - 2026-11-27～28 在真實頁面測過（額度、冷卻、新聞上限、時段暫時改小）：故事頁＋趨勢＋為你推薦共用計數、一起封鎖、
   另一個分頁同步、冷卻和新聞時段到了自動解開、列表和追蹤中封鎖時照常、白底模式下自己的按鈕。
 
+## 3a. 清單不顯示圖片、分頁（2026-12-01 量的）
+- 圖片：照片 `[data-testid="tweetPhoto"]`（多張圖是可以左右滑的 ScrollSnap 輪播，可能超過 4 張）、影片 `videoComponent`／`videoPlayer`（外面也包一層 tweetPhoto）、
+  連結卡片 `card.wrapper`（大卡 `card.layoutLarge.media` 是整張圖、標題疊在圖上；小卡 `card.layoutSmall.media` 是左邊小圖）。
+  圖片那一塊和引用的貼文一起包在一個 `div[aria-labelledby]` 裡，所以從圖片往上爬，爬到「再上一層就會包含文字、作者、按鈕列、連結卡片或引用的貼文」為止，
+  那一塊加 `data-xc-media="標示"`，裡面藏起來、`::before` 顯示標示。貼文頁那則本身（ID 等於網址的 ID；它的 article tabindex 是 -1）不藏。
+- 分頁：清單容器往上移（`margin-top` 負值）再用 `clip-path` 切掉上面，X 的虛擬清單看的是格子實際在畫面上的位置，照樣畫出畫面裡的那一段（往上移 8000px 測過）。
+  下界跟額度、紅線共用 `wantCut`（同一個容器取最上面的）。每則的位置在它出現時記下來，排出順序算每一頁的上下界。
+  分頁按鈕 `#xc-pager` 放在 section 後面。藏圖片後貼文變矮，捲動時瀏覽器的捲動錨定會把 scrollY 往回調幾百 px，畫面不會跳。
+  從貼文回上一頁：頁數還在，但 X 自己還原的捲動位置會差一些。
+
 ## 3b. 外觀開關（舊 Twitter 主題、Twemoji）
 
 - X 的強調色（預設藍 `rgb(29, 155, 240)`）大多寫在 react-native-web 產生的 atomic class 規則裡（`.r-xxxx { color: … }`，
