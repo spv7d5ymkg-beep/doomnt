@@ -136,6 +136,11 @@
   分頁按鈕 `#xc-pager` 放在 section 後面。藏圖片後貼文變矮，捲動時瀏覽器的捲動錨定會把 scrollY 往回調幾百 px，畫面不會跳。
   從貼文回上一頁：頁數還在，但 X 自己還原的捲動位置會差一些。
 
+## 3a2. 右欄拿掉、中間加寬（2026-12-02）
+- 右欄 `[data-testid="sidebarColumn"]` 直接 display: none。中間的 `primaryColumn` 有 max-width 600px，往下第 2 層的 div（class 亂碼）也有，
+  兩個都要拿掉清單才會變寬；後者用 JS 找 computed max-width 600px 的元素加 `data-xc-wide`。X 的虛擬清單會自己重新量每格的高度。
+- 私訊（/messages、/i/chat）是另一種版面，不加 `html.xc-wide`。
+
 ## 3b. 外觀開關（舊 Twitter 主題、Twemoji）
 
 - X 的強調色（預設藍 `rgb(29, 155, 240)`）大多寫在 react-native-web 產生的 atomic class 規則裡（`.r-xxxx { color: … }`，

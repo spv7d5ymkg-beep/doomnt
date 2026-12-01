@@ -541,3 +541,14 @@ html.xc-modal #xc-more-top {
   opacity: 0.4;
   cursor: default;
 }
+
+/* ========== 右欄拿掉、中間那欄加寬（content.js 的 isWide；私訊頁不動） ========== */
+/* 右欄（搜尋框、趨勢、推薦追蹤、Premium、頁尾連結）整個不顯示；中間那欄原本最寬 600px，改成填滿右欄空出來的位置，
+   貼文一行放得下更多字，每則就變矮了。搜尋用左邊選單的 Explore（最上面是搜尋框） */
+html.xc-wide [data-testid="sidebarColumn"] {
+  display: none !important;
+}
+html.xc-wide [data-testid="primaryColumn"],
+html.xc-wide [data-xc-wide] {
+  max-width: none !important;
+}

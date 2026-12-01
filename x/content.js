@@ -43,6 +43,8 @@
   const HEARTBEAT_MS = 30 * 1000; // 停在算額度的地方時多久記一次「最近還在看」
 
   const root = document.documentElement;
+  // 一開始就加：等第一次檢查才加的話，右欄會先閃一下（判斷同 isWide）
+  if (!/^\/(messages|i\/chat)(\/|$)/.test(location.pathname)) root.classList.add("xc-wide");
   const setClass = (el, name, on) => {
     if (el.classList.contains(name) !== on) el.classList.toggle(name, on);
   };
@@ -290,6 +292,8 @@
     return new URL(pageHref);
   }
   const isHome = () => pageUrl().pathname === "/home";
+  // 右欄整個拿掉、中間那欄加寬（style.css 的 html.xc-wide）；私訊是另一種版面（右邊是對話內容），不動
+  const isWide = () => !/^\/(messages|i\/chat)(\/|$)/.test(pageUrl().pathname);
   const isExplore = () => /^\/explore(\/|$)/.test(pageUrl().pathname);
   const storyId = () => (pageUrl().pathname.match(/^\/i\/trending\/(\d+)/) || [])[1] || null;
   const isTrendFeed = () => {
@@ -1601,6 +1605,26 @@
     recolorInline();
   }
 
+  // ---------- 中間那欄加寬：裡面還有一層 max-width 600px 的容器（class 是亂碼） ----------
+  // 2026-12-02 量：primaryColumn 本身 max-width 600px，往下第 2 層的 div 也是；只拿掉 primaryColumn 的話，清單還是 600px 置中。
+  // 所以掃 primaryColumn 往下 3 層，computed max-width 是 600px 的加上 data-xc-wide（style.css 拿掉上限）。看過的元素記著，不重複算。
+  const widthChecked = new WeakSet();
+  function widenColumn() {
+    if (!root.classList.contains("xc-wide")) return;
+    const col = column();
+    if (!col) return;
+    const walk = (el, depth) => {
+      for (const c of el.children) {
+        if (!widthChecked.has(c)) {
+          widthChecked.add(c);
+          if (getComputedStyle(c).maxWidth === "600px") c.setAttribute("data-xc-wide", "");
+        }
+        if (depth < 3) walk(c, depth + 1);
+      }
+    };
+    walk(col, 1);
+  }
+
   // ---------- 主檢查 ----------
   let surface = null;
   let lastSurface = null;
@@ -1621,6 +1645,8 @@
     setClass(root, "xc-story", surf === "story");
     // 對話框（發文、看圖）開著：自己的浮動元素（計數器、倒數按鈕）不要蓋在對話框上面（style.css）
     setClass(root, "xc-modal", modalOpen());
+    setClass(root, "xc-wide", isWide());
+    widenColumn();
     if (budgets) setClass(root, "xc-blocked", locked()); // 額度關掉時 budget 是 null，不會鎖
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
     const inFollowing = surf === "following";
