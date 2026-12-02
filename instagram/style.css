@@ -235,13 +235,13 @@ html.igc-grid .igc-unstack {
   width: 19px;
   height: 19px;
 }
-/* 今天以前的貼文：變淡，滑鼠移上去恢復（見 content.js 的 tileHtml） */
+/* 今天以前的貼文：變淡，滑鼠移上去稍微亮一點、但還是比今天的淡（見 content.js 的 tileHtml；使用者 2026-12-02） */
 .igc-tile-earlier img {
   opacity: 0.4;
   transition: opacity 0.1s;
 }
 .igc-tile-earlier:hover img {
-  opacity: 1;
+  opacity: 0.6;
 }
 .igc-grid-loading {
   grid-column: 1 / -1;

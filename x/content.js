@@ -2,7 +2,7 @@
 // 1. 貼文清單由 Doomn't 自己畫：X 原本的清單整個藏起來，只從 X 拿資料（x/hook.js 幫忙）。首頁每個分頁、個人頁、列表、搜尋結果
 //    （包含點趨勢看到的貼文）、新聞故事底下的貼文都是這個清單。
 // 2. 不限則數：沒有額度、批次、倒數。清單分頁（預設每頁 20 則），想看就一直按「下一頁」，跟 YouTube 訂閱內容一樣。
-//    每一則只有文字和名稱前的小頭像（18px）：沒有圖片、影片，圖片影片換成作者那一行的小圖示（🖼️ 🎬 🔗 📊），點進貼文才看得到。
+//    每一則只有文字和名稱前的小頭像（18px）：沒有圖片、影片，圖片影片換成作者那一行的小標籤（img vid link poll），點進貼文才看得到。
 // 3. 「追蹤中」：上次看到的地方畫一條線（「上次看到這裡」），線下的舊貼文變淡，但照樣可以往下看。
 // 4. 按鈕：卡片上的回覆、轉推、喜歡、書籤都是打開那則貼文（X 自己的貼文頁），X 自己的那顆按鈕會框起來，
 //    由使用者自己按 X 的按鈕（X 的請求要帶它自己的程式算的防機器人驗證碼，Doomn't 不代發，也不替使用者按）。
@@ -388,21 +388,30 @@
     if (/player|video/.test(name)) return { video: true, card };
     return { link: true, card };
   }
+  // 長貼文（note_tweet）的內文和連結在另一個地方
+  const noteOf = (r) => r.note_tweet && r.note_tweet.note_tweet_results && r.note_tweet.note_tweet_results.result;
+  function urlEntities(r) {
+    const note = noteOf(r);
+    if (note && note.text) return (note.entity_set && note.entity_set.urls) || [];
+    return (r.legacy.entities && r.legacy.entities.urls) || [];
+  }
+  // 內文裡的連結：[畫面上的文字 display_url, 真正的網址 expanded_url]（卡片上畫成藍色、可以點；只收 http／https）
+  const linksOf = (r) =>
+    urlEntities(r)
+      .filter((u) => u.display_url && /^https?:\/\//.test(u.expanded_url || ""))
+      .map((u) => [u.display_url, u.expanded_url]);
   function textOf(r) {
     const L = r.legacy;
-    const note = r.note_tweet && r.note_tweet.note_tweet_results && r.note_tweet.note_tweet_results.result;
+    const note = noteOf(r);
     let text;
-    let urls;
     if (note && note.text) {
       text = note.text;
-      urls = (note.entity_set && note.entity_set.urls) || [];
     } else {
       const chars = Array.from(L.full_text || "");
       const range = L.display_text_range || [0, chars.length];
       text = chars.slice(range[0], range[1]).join("");
-      urls = (L.entities && L.entities.urls) || [];
     }
-    for (const u of urls) if (u.url && u.display_url) text = text.split(u.url).join(u.display_url);
+    for (const u of urlEntities(r)) if (u.url && u.display_url) text = text.split(u.url).join(u.display_url);
     // 最後面剩下的 t.co 短網址（影片、引用的貼文的連結）沒有意義，拿掉
     return unescape(text).replace(/(\s*https:\/\/t\.co\/\w+)+\s*$/, "").trim();
   }
@@ -430,6 +439,7 @@
       time: L.created_at ? new Date(L.created_at).toISOString() : "",
       social: (social && social.text) || "",
       text: textOf(r),
+      links: linksOf(r),
       photos: m.photos,
       video: m.video || !!c.video,
       link: !!c.link,
@@ -442,6 +452,7 @@
             handle: quote.handle,
             avatar: quote.avatar,
             text: quote.text,
+            links: quote.links,
             photos: quote.photos,
             video: quote.video,
             link: quote.link,
@@ -486,6 +497,11 @@
 
   // ---------- 自己的貼文清單：在哪些地方、用 X 的哪一種時間軸 ----------
   // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。/帳號/media 是圖片格狀，不換
+  // Global Trending（Explore 的 Trending 分頁最上面那張卡片）：/i/jf/global-trending/home。上面的分類卡（News、Technology…）和
+  // 主題按鈕是在同一頁換清單，網址不變、畫面上也沒有標示選了哪個（2026-12-02 量的），清單是 GenericTimelineById，
+  // 所以用 X 最近一次沒有 cursor 的請求的 timelineId 分辨（globalTid：網址 → timelineId，onXResponse 記下）
+  const GLOBAL_RE = /^\/i\/jf\/global-trending\//;
+  const globalTid = new Map();
   const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|highlights|articles|superfollows))?\/?$/;
   function viewInfo() {
     const u = pageUrl();
@@ -503,6 +519,13 @@
     }
     const sid = storyId();
     if (sid) return { key: "story|" + sid, kind: "story" };
+    if (GLOBAL_RE.test(p)) {
+      // 剛按了分類卡、主題按鈕，X 已經換上新的清單（section 換了一個），但它的回應比畫面晚到（2026-12-02 量：約 0.1～0.2 秒）：
+      // 這時的 timelineId 還是舊分類的，先等，不然舊分類的卡片會又閃出來
+      if (pendingGlobal && timelineSection() !== pendingGlobalSec) return null;
+      const tid = globalTid.get(p);
+      return tid ? { key: "global|" + p + "|" + tid, kind: "global" } : null; // X 的第一批還沒來：先等（xc-feed-wait）
+    }
     if (p === "/search") {
       const f = u.searchParams.get("f") || "";
       if (/^(user|media|lists)$/.test(f)) return null; // 帳號、圖片、列表的搜尋結果不是貼文清單
@@ -515,8 +538,10 @@
     return null;
   }
   // 這一種地方的第一批資料是 X 的哪個請求（2026-12-02 量的）
-  function opMatches(kind, op, vars) {
+  function opMatches(kind, op, vars, key) {
     switch (kind) {
+      case "global":
+        return op === "GenericTimelineById" && !!vars.timelineId && key.endsWith("|" + vars.timelineId);
       case "foryou":
         return op === "HomeTimeline" && !vars.tag;
       case "curated":
@@ -538,9 +563,11 @@
   // 可能會換成自己的清單的網址：一開始先把 X 的清單藏起來（等 Doomn't 的清單出來，或 FEED_WAIT_MS 到了再決定），不讓它先閃一下。
   // 個人頁的網址跟 /explore、/notifications 等長得一樣，排除 X 自己的頁面
   const NOT_PROFILE = /^\/(explore|notifications|messages|i|settings|compose|search|home|bookmarks|jobs|lists|communities|premium|login|logout|signup|account|hashtag|intent|share|tos|privacy)(\/|$)/;
-  const maybeFeedPath = (p) => /^\/(home|search|i\/lists\/\d+|i\/trending\/\d+)\/?$/.test(p) || (PROFILE_RE.test(p) && !NOT_PROFILE.test(p));
+  const maybeFeedPath = (p) => /^\/(home|search|i\/lists\/\d+|i\/trending\/\d+)\/?$/.test(p) || GLOBAL_RE.test(p) || (PROFILE_RE.test(p) && !NOT_PROFILE.test(p));
   let waitPath = location.pathname;
   let pendingTab = null; // 按了、X 還沒切過去的首頁分頁
+  let pendingGlobal = 0; // Global Trending 按了分類卡或主題按鈕的時間（X 的新清單還沒來）
+  let pendingGlobalSec = null; // 按下去那時 X 的清單（section）：X 沒有換清單（例如按了國家選單）就照常顯示
   let waitSince = Date.now();
   if (maybeFeedPath(location.pathname)) root.classList.add("xc-feed-wait");
   function stopWaiting(force) {
@@ -551,8 +578,9 @@
     }
     // 剛按了首頁的另一個分頁、X 還沒換過去（aria-selected 還沒變）：畫出來的還是舊分頁的清單，繼續等
     if (pendingTab && (pendingTab.getAttribute("aria-selected") === "true" || !pendingTab.isConnected || Date.now() - waitSince > FEED_WAIT_MS)) pendingTab = null;
+    if (pendingGlobal && (!GLOBAL_RE.test(p) || Date.now() - pendingGlobal > FEED_WAIT_MS)) pendingGlobal = 0;
     // 頁面還在畫（還認不出是哪一種地方）：最多等 FEED_WAIT_MS
-    const keep = (!force || !!pendingTab) && maybeFeedPath(p) && Date.now() - waitSince < FEED_WAIT_MS;
+    const keep = (!force || !!pendingTab || !!pendingGlobal) && maybeFeedPath(p) && Date.now() - waitSince < FEED_WAIT_MS;
     setClass(root, "xc-feed-wait", keep);
   }
 
@@ -613,6 +641,12 @@
     }
     const parsed = parseTimeline(d.json);
     if (!parsed.posts.length) return; // Explore 的新聞列表等，沒有貼文
+    // Global Trending 換了分類：記下新的 timelineId（viewInfo 的 key 跟著換，清單換成新分類的）
+    const gp = location.pathname;
+    if (d.op === "GenericTimelineById" && GLOBAL_RE.test(gp) && d.vars && d.vars.timelineId) {
+      globalTid.set(gp, String(d.vars.timelineId));
+      pendingGlobal = 0;
+    }
     xResps.push({ op: d.op, vars: d.vars || {}, req: Object.assign({}, d.req, { op: d.op }), parsed });
     if (xResps.length > 8) xResps.shift();
     schedule();
@@ -621,7 +655,7 @@
   function takeXResponse(v) {
     for (let i = xResps.length - 1; i >= 0; i--) {
       const r = xResps[i];
-      if (!opMatches(v.kind, r.op, r.vars)) continue;
+      if (!opMatches(v.kind, r.op, r.vars, v.key)) continue;
       xResps.splice(i, 1);
       if (v.cached) {
         // 正在看存著的那一頁、已經往下捲了：先不換（畫面不會突然變），第 1 頁最上面的「顯示最新貼文」才換
@@ -704,11 +738,12 @@
 
   // ---------- 畫卡片 ----------
   // 一則 = 作者那一行（小頭像、名稱、@帳號 · 時間、小圖示）、文字、引用的貼文。沒有圖片、影片。
-  const EMOJI_PHOTO = "\u{1F5BC}️";
-  const EMOJI_VIDEO = "\u{1F3AC}";
-  const EMOJI_LINK = "\u{1F517}";
-  const EMOJI_POLL = "\u{1F4CA}";
-  // 作者那一行最後的小圖示。圖片影片（🖼️ 🎬）和連結（🔗）各是一塊，滑鼠停上去跳出預覽（pv = 預覽小視窗的內容）
+  // 小標籤的文字（以前是 🖼️ 🎬 🔗 📊，2026-12-02 照使用者的意思換成文字，外面一圈細框，見 style.css）
+  const EMOJI_PHOTO = "img";
+  const EMOJI_VIDEO = "vid";
+  const EMOJI_LINK = "link";
+  const EMOJI_POLL = "poll";
+  // 作者那一行最後的小標籤。圖片影片（img vid）和連結（link）各是一塊（一個框），滑鼠停上去跳出預覽（pv = 預覽小視窗的內容）
   function emojiOf(p) {
     const box = el("span", "xc-post-emoji");
     const part = (text, pv) => {
@@ -724,7 +759,7 @@
     if (p.photos) media.push(EMOJI_PHOTO + (p.photos > 1 ? "×" + p.photos : ""));
     if (p.video) media.push(EMOJI_VIDEO);
     const items = Array.isArray(p.media) ? p.media : [];
-    // 影片卡（YouTube 等）的 🎬：沒有貼文自己的影片時，預覽連結卡的大圖
+    // 影片卡（YouTube 等）的 vid：沒有貼文自己的影片時，預覽連結卡的大圖
     if (media.length) part(media.join(" "), items.length ? { items } : p.video && p.card ? { card: p.card } : null);
     if (p.link) part(EMOJI_LINK, p.card ? { card: p.card } : null);
     if (p.poll) part(EMOJI_POLL, null);
@@ -746,16 +781,79 @@
   // X 的網址：站內換頁（不重新載入整頁），Doomn't 的清單狀態才留得住；按著 Cmd／Ctrl 等照瀏覽器原本的方式開新分頁
   // X 的路由每一筆歷史都有 state.key（{ key: "6 碼" }）；沒有 key 的話，在那一頁打開回覆視窗（/compose/post）時，
   // 視窗後面的背景會畫錯成首頁（2026-12-02 量到；X 自己換頁、或帶 key 就正常）
+  // X 把這個 popstate 當成「上一頁／下一頁」，不算站內點進來的：在那一頁按 X 左上角的返回（app-bar-back），X 以為前面沒有站內的頁面，
+  // 就換成首頁（例如搜尋 → 貼文 → 返回 跑到首頁，2026-12-02 使用者回報、量到）。所以記下這一頁，按 X 的返回時改成瀏覽器的上一頁
+  let goToHref = null;
   function goTo(href) {
     history.pushState({ key: Math.random().toString(36).slice(2, 8) }, "", href);
+    goToHref = location.href;
     window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
   }
   const postHref = (p) => (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
-  // 打開貼文：記下捲動位置，回來時捲回去
-  function openPost(p) {
+  // 打開貼文（或卡片裡的 #標籤、@提及）：記下捲動位置，回來時捲回去
+  function openHref(href) {
     const v = views.get(shownKey);
     if (v) v.scrollY = window.scrollY;
-    goTo(postHref(p));
+    goTo(href);
+  }
+  const openPost = (p) => openHref(postHref(p));
+  // 內文：#標籤、@提及、$代號、連結畫成藍色、可以點（跟 X 一樣：#標籤 → 搜尋、@提及 → 個人頁、連結 → 新分頁開真正的網址）。
+  // 卡片本身是 <a>，裡面的 <a> 自己處理點擊、不往外傳，卡片才不會跟著打開貼文；按著 Cmd／Ctrl 照瀏覽器原本的方式開新分頁。
+  // #標籤、@提及用文字比對（存著的舊資料也有）：前面不能接著字母數字（email、網址裡的 # 不算），#標籤至少要有一個字母
+  // $股票代號（cashtag，例如 $BTC）也一樣是藍色、點了搜尋
+  const TAG_RE =
+    /(^|[^\p{L}\p{N}_&\/@#＠＃$])(?:[#＃]([\p{L}\p{M}\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*)|[@＠]([A-Za-z0-9_]{1,15})(?![A-Za-z0-9_@])|\$([A-Za-z]{1,6}(?:[._][A-Za-z]{1,2})?)(?![A-Za-z0-9_]))/gu;
+  function textLink(text, href, external) {
+    const a = el("a", "xc-link", text);
+    a.href = href;
+    if (external) {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+    a.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (external || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      openHref(href);
+    });
+    return a;
+  }
+  function appendTags(box, text) {
+    let last = 0;
+    for (const m of text.matchAll(TAG_RE)) {
+      const start = m.index + m[1].length;
+      box.append(text.slice(last, start));
+      const word = text.slice(start, m.index + m[0].length);
+      if (m[2]) box.append(textLink(word, "/search?q=" + encodeURIComponent("#" + m[2]) + "&src=hashtag_click", false));
+      else if (m[3]) box.append(textLink(word, "/" + m[3], false));
+      else box.append(textLink(word, "/search?q=" + encodeURIComponent("$" + m[4]) + "&src=cashtag_click", false));
+      last = m.index + m[0].length;
+    }
+    box.append(text.slice(last));
+  }
+  function richText(text, links) {
+    const box = el("div", "xc-post-text");
+    // 先切出連結（連結的文字裡可能有 #、@，不再比對），剩下的再找 #標籤、@提及
+    let parts = [text];
+    for (const [shown, href] of links || []) {
+      const next = [];
+      for (const part of parts) {
+        if (typeof part !== "string" || !part.includes(shown)) {
+          next.push(part);
+          continue;
+        }
+        part.split(shown).forEach((s, i) => {
+          if (i) next.push({ shown, href });
+          next.push(s);
+        });
+      }
+      parts = next;
+    }
+    for (const part of parts) {
+      if (typeof part === "string") appendTags(box, part);
+      else box.append(textLink(part.shown, part.href, true));
+    }
+    return box;
   }
   function postCard(p) {
     const a = el("a", "xc-post");
@@ -768,11 +866,11 @@
     });
     if (p.social) a.appendChild(el("div", "xc-post-social", p.social));
     a.appendChild(headLine(p));
-    if (p.text) a.appendChild(el("div", "xc-post-text", p.text));
+    if (p.text) a.appendChild(richText(p.text, p.links));
     if (p.quote) {
       const q = el("div", "xc-post-quote");
       q.appendChild(headLine(p.quote));
-      if (p.quote.text) q.appendChild(el("div", "xc-post-text", p.quote.text));
+      if (p.quote.text) q.appendChild(richText(p.quote.text, p.quote.links));
       a.appendChild(q);
     }
     const more = el("button", "xc-post-more");
@@ -1212,10 +1310,10 @@
   }
 
   // ---------- X 其他的清單（回覆、通知等）不顯示圖片、影片、連結預覽圖（點進貼文才看得到） ----------
-  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖都藏起來，作者那一行的時間後面加小圖示（🖼️ 🎬 🔗）。
+  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖都藏起來，作者那一行的時間後面加小標籤（img vid link）。
   // 例外：貼文頁上那則貼文本身（ID 跟網址一樣）照常顯示，包含它引用的貼文的圖。
   // 找要藏的範圍：從圖片元素往上爬，爬到「再上一層就會包含文字、作者、按鈕列或引用的貼文」為止。
-  // 小的連結卡片（左邊小圖、右邊文字）只藏小圖；大的連結卡片標題疊在圖上，整張藏起來（🔗）。
+  // 小的連結卡片（左邊小圖、右邊文字）只藏小圖；大的連結卡片標題疊在圖上，整張藏起來（link）。
   // 2026-12-01 量的：照片 [data-testid="tweetPhoto"]、影片 videoComponent／videoPlayer、連結卡片 card.wrapper（大圖 card.layoutLarge.media、小圖 card.layoutSmall.media）。
   const MEDIA_SEL = '[data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"]';
   const STOP_SEL = '[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"]';
@@ -1380,9 +1478,10 @@
     }
   }
 
-  // ---------- 外觀：舊 Twitter 主題（深藍 Dim）、舊字型、Twemoji（彈出視窗的開關，預設都關閉） ----------
-  // xClassic：配色換回舊 Twitter 的深藍 Dim、字型換回 Helvetica Neue；xTwemoji：表情符號改用 Twemoji 字型（fonts/）。
-  // 字型和表情符號只靠 CSS（style.css 的 html.xc-classic／html.xc-twemoji）。
+  // ---------- 外觀：舊版 Twitter 主題（彈出視窗的一個開關，預設關閉） ----------
+  // xClassic：配色換回舊 Twitter 的深藍 Dim、左上角的 X 換成藍鳥（Doomn't 自己畫的，不是 Twitter 的商標）、
+  // 表情符號改用 Twemoji 字型（fonts/）、字型換回 Helvetica Neue。以前 Twemoji 是另一個開關，2026-12-02 照使用者的意思合併。
+  // 字型、表情符號、標誌只靠 CSS（style.css 的 html.xc-classic），分頁的小圖示見 setFavicon。
   // 顏色：整套換成舊 Twitter 的深藍 Dim 配色（背景 #15202B、分隔線 #38444D、次要文字 #8899A6、強調色 #1DA1F2）。
   //   X 的顏色大多寫在它自己的樣式表裡（一個顏色一條 class 規則，例如 .r-1cvl2hr { color: … }），
   //   所以把含這些顏色的規則複製一份、換成對應的顏色，加上 html.xc-classic 前綴放進自己的 <style>；
@@ -1420,33 +1519,63 @@
       return a ? "rgba(" + e.to + a + ")" : "rgb(" + e.to + ")";
     });
   }
-  let look = { classic: false, twemoji: false };
+  let look = { classic: false };
   function setLook(next) {
     look = next;
     setClass(root, "xc-classic", look.classic);
-    setClass(root, "xc-twemoji", look.twemoji);
+    setFavicon();
     try {
-      const v = (look.classic ? "classic " : "") + (look.twemoji ? "twemoji" : "");
-      if (v) localStorage.setItem(LOCAL_LOOK, v);
+      if (look.classic) localStorage.setItem(LOCAL_LOOK, "classic");
       else localStorage.removeItem(LOCAL_LOOK);
     } catch {}
   }
+  // 藍鳥（Doomn't 自己畫的圓胖小鳥：身體＋頭、翅膀、兩隻腳，24×24）：左上角的標誌（style.css 用 --xc-bird）和分頁的小圖示
+  const BIRD_BODY =
+    "M1.5 12.5L5.6 11.6C6.6 9.6 8.8 8.6 11.4 8.9C11.6 6 13.4 3.8 15.8 3.8C18.2 3.8 19.8 5.6 19.9 7.4L22.6 8.4L19.8 9.6C19.6 15 16.4 19 11.2 19C8 19 6 17.6 5.2 15.4Z" +
+    "M16.6 6.3a.9.9 0 1 0 .01 0Z"; // 眼睛是挖空的
+  const BIRD_WING = "M7.6 12.2C10.2 11 13.6 11.8 15 14.4C12.8 13.8 10.2 14.2 7.8 15.8C8.8 14.6 8.8 13.2 7.6 12.2Z";
+  const BIRD_LEGS = "M10.2 19v2.2M12.8 18.8v2.3";
+  // 分頁的小圖示：開著主題時在 <head> 最後面加一個藍鳥的 icon（瀏覽器用最後一個），X 之後加的東西排到它後面就再移到最後
+  const BIRD_ICON =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1DA1F2" fill-rule="evenodd" d="' +
+        BIRD_BODY +
+        '"/><path fill="#0E7CC1" d="' +
+        BIRD_WING +
+        '"/><path stroke="#0E7CC1" stroke-width="1.1" stroke-linecap="round" d="' +
+        BIRD_LEGS +
+        '"/></svg>',
+    );
+  root.style.setProperty("--xc-bird", 'url("' + BIRD_ICON + '")');
+  let favicon = null;
+  function setFavicon() {
+    if (!look.classic) {
+      if (favicon) favicon.remove();
+      return;
+    }
+    if (!document.head) return;
+    if (!favicon) {
+      favicon = document.createElement("link");
+      favicon.id = "xc-favicon";
+      favicon.rel = "icon";
+      favicon.type = "image/svg+xml";
+      favicon.href = BIRD_ICON;
+    }
+    if (document.head.lastElementChild !== favicon) document.head.appendChild(favicon);
+  }
   try {
-    const v = localStorage.getItem(LOCAL_LOOK) || "";
-    setLook({ classic: v.includes("classic"), twemoji: v.includes("twemoji") });
+    setLook({ classic: (localStorage.getItem(LOCAL_LOOK) || "").includes("classic") });
   } catch {}
   try {
-    chrome.storage.local.get({ xClassic: false, xTwemoji: false }, (r) => {
+    chrome.storage.local.get({ xClassic: false }, (r) => {
       if (chrome.runtime.lastError) return;
-      setLook({ classic: !!r.xClassic, twemoji: !!r.xTwemoji });
+      setLook({ classic: !!r.xClassic });
       update();
     });
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || (!changes.xClassic && !changes.xTwemoji)) return;
-      setLook({
-        classic: changes.xClassic ? !!changes.xClassic.newValue : look.classic,
-        twemoji: changes.xTwemoji ? !!changes.xTwemoji.newValue : look.twemoji,
-      });
+      if (area !== "local" || !changes.xClassic) return;
+      setLook({ classic: !!changes.xClassic.newValue });
       update();
     });
   } catch {
@@ -1531,6 +1660,7 @@
     }
     recolorSheets();
     recolorInline();
+    setFavicon();
   }
 
   // ---------- 中間那欄加寬：裡面還有一層 max-width 600px 的容器（class 是亂碼） ----------
@@ -1606,7 +1736,12 @@
   // 站內換頁到可能是清單的地方（例如從貼文按上一頁回到首頁）：X 先把它自己的清單畫出來，等 150ms 的話會先露出 X 的清單、
   // 再換成 Doomn't 的（2026-12-02 量：約 0.5 秒）。所以網址一變就先把 X 的清單藏起來（xc-feed-wait），
   // 等待中每次畫面更新前都檢查一次（requestAnimationFrame），清單一出來就換上
-  let moPath = location.pathname;
+  // 比的是路徑加查詢字串：搜尋換關鍵字（例如點了卡片裡的 #標籤再按返回）路徑都是 /search，只看路徑的話
+  // 舊關鍵字的卡片會多停約 0.17 秒（2026-12-02 量到）。
+  // 只換了查詢字串（同一個路徑）就在這裡（MutationObserver，X 改畫面的同一個工作裡）馬上更新一次，不等下一格：
+  // X 換頁時接著有一段 70～150ms 的長工作，下一格要等它跑完，這段時間畫面停在舊關鍵字的卡片（2026-12-02 量到）。
+  // 換了路徑的不這樣做：那時 X 可能還沒換掉上一頁的畫面（例如個人頁也有分頁列，會被當成首頁的），照樣等下一格
+  let moPath = location.pathname + location.search;
   let rafPending = 0;
   function startWait() {
     root.classList.add("xc-feed-wait");
@@ -1614,10 +1749,18 @@
     waitSince = Date.now();
   }
   function urgent() {
-    const p = location.pathname;
+    const p = location.pathname + location.search;
     if (p !== moPath) {
+      const samePath = moPath.split("?")[0] === location.pathname;
       moPath = p;
-      if (maybeFeedPath(p)) startWait();
+      if (maybeFeedPath(location.pathname)) {
+        startWait();
+        if (samePath) {
+          clearTimeout(pending);
+          pending = 0;
+          update();
+        }
+      }
     }
     return root.classList.contains("xc-feed-wait");
   }
@@ -1625,10 +1768,28 @@
   document.addEventListener(
     "click",
     (e) => {
+      // Doomn't 打開的貼文頁（見 goTo）：X 的返回改成瀏覽器的上一頁，回到原本的清單
+      if (goToHref && location.href === goToHref && e.button === 0 && e.target.closest && e.target.closest('[data-testid="app-bar-back"]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        history.back();
+        return;
+      }
       const tab = e.target.closest && e.target.closest('[role="tab"]');
       if (tab && isHome() && tab.getAttribute("aria-selected") !== "true" && tabList() && tabList().contains(tab)) {
         startWait();
         pendingTab = tab;
+        scheduleNow();
+        return;
+      }
+      // Global Trending 的分類卡、主題按鈕（X 的清單外面的按鈕）：網址不變、X 先畫它自己的新清單（量到 0.7 秒），按下去就先藏
+      const btn = e.target.closest && e.target.closest('button, [role="button"]');
+      const col = column();
+      const sec = timelineSection();
+      if (btn && GLOBAL_RE.test(location.pathname) && col && col.contains(btn) && !(sec && sec.contains(btn)) && !(feedEl && feedEl.contains(btn))) {
+        startWait();
+        pendingGlobal = Date.now();
+        pendingGlobalSec = sec;
         scheduleNow();
       }
     },

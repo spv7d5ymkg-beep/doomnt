@@ -149,6 +149,18 @@
   - 頁數、捲動位置回來時都對（第 3 頁、y=1800 → 一樣）。不能測：在回覆視窗按「回覆」送出（會真的發文）。
   - 修完重量：上一頁（首頁、第 3 頁、個人頁、故事頁）、側欄、首頁換分頁都不再出現 X 的 article；清單換上的那一格就在原位置，3 秒內不再跳。
     換到還沒載入過的分頁（追蹤中、主題）時，X 自己載入要約 2 秒，這段時間只有 X 的載入圈圈。
+  - 使用者：漏了 Global Trending。Explore → Trending 最上面的卡片 → `/i/jf/global-trending/home`，清單是 GenericTimelineById（跟故事頁一樣，重發 200）。
+    上面的分類卡（News、Technology、Memes…）和主題按鈕是 button、沒有 href、沒有 aria-selected，點了網址不變、只換清單，
+    所以 key 用 X 最近一次沒有 cursor 的請求的 `timelineId`（onXResponse 記在 globalTid）。
+    按了分類卡／主題按鈕（X 清單外面的 button）到新資料來之前，X 會先畫它自己的新清單（量到 0.7 秒），所以按下去就 xc-feed-wait（pendingGlobal）。
+    修完重量：X 的清單全程沒露出來，但 X 換上新清單（新的 section）比它的回應早約 0.1～0.2 秒到，那幾格用的還是舊的 timelineId，
+    舊分類的卡片又閃了一下。改成：按下去之後 section 換了、新的回應還沒來就先等（pendingGlobalSec）；section 沒換（國家選單、捲動箭頭）照常顯示。
+    切回看過的分類（Technology → News）X 會重新要一次（有新的沒有 cursor 的回應），清單會換對。
+  - 使用者：搜尋 → 點貼文 → 返回，跑到首頁。瀏覽器的上一頁正常；是 X 左上角的返回（`app-bar-back`）：goTo 的 pushState + popstate
+    在 X 的路由是 POP，不算站內點進來的，X 以為前面沒有站內頁面，就 replace 成 /home（state 帶 isReplace、previousPath）。
+    首頁點進去時看不出來（本來就回首頁），個人頁、故事頁、Global Trending 一樣會跑到首頁。
+    改成：記下 goTo 打開的網址，在那一頁按 X 的返回就改成 history.back()。
+    翻頁沒有重複、貼文 → 上一頁回到同一個分類、同一頁、同一個位置。
   - 換分頁時卡片先畫、0.2 秒後 X 的請求樣板到了才多出「顯示最新貼文」那一列、整排往下推：改成看地方的種類（搜尋以外都有）。
   內文用襯線字（Georgia／Songti TC）17px；引用的貼文是左邊一條線。
 - Explore、右欄（加寬時本來就不顯示）的趨勢照 X 原本的樣子。
@@ -285,3 +297,21 @@
 - `[data-testid="news_sidebar"]`、`news_sidebar_article_…`、`[data-testid="sidebarColumn"]`
 - `[aria-modal="true"]`（對話框）
 - 沒辦法測過：窄視窗（右側欄消失、手機版下方導覽列）、白底和 Dim 模式下自己的按鈕顏色、推廣貼文
+
+## 舊版 Twitter 主題、藍色的 #標籤（2026-12-02）
+- 使用者：X 標誌換成鳥；彈出視窗叫 legacy Twitter theme，一個開關同時開深藍配色、鳥、Twemoji。原本的「舊 Twitter 主題」和「Twemoji」兩個開關合併成 xClassic
+  （Helvetica 字型照使用者選的保留）；舊的 xTwemoji 設定不再讀。
+- Twitter 原本的藍鳥是商標圖案，不照著畫；用 Doomn't 自己畫的圓胖小鳥（身體＋頭、挖空的眼睛、深藍翅膀、兩隻腳，24×24），使用者選的。
+- 左上角標誌：`header[role="banner"] h1[role="heading"] > a[href="/home"] > div > svg`（52×52 的連結、50×50 的 div、裡面 50×30 的 svg）。
+  svg 藏起來（visibility），div 放藍鳥背景圖（--xc-bird，content.js 從同一份 path 做出 data URL）。載入畫面 #placeholder 也換。
+- 分頁小圖示：在 <head> 最後面加 link#xc-favicon（rel=icon、SVG）。（Claude in Chrome 操作中的分頁會被它自己換成它的圖示，量不到 X 原本的。）
+- 卡片的內文原本是純文字。#標籤、@提及用文字比對（存著的舊資料也有），連結用 entities.urls（長貼文是 note_tweet.entity_set.urls）的 display_url → expanded_url。
+  卡片本身是 <a>，裡面的 <a> 自己處理點擊、stopPropagation；#標籤 → /search?q=%23…&src=hashtag_click（Doomn't 的搜尋清單），@提及 → 個人頁，連結 → 新分頁開 expanded_url。
+
+- 使用者：圖片、影片的表情符號換成文字。🖼️ 🎬 🔗 📊 → img vid link poll（多張 img×3），每一塊一個細灰框（11px 粗體）；
+  X 自己的清單是 User-Name 的 ::after，同一行的幾塊在同一個框裡（偽元素只能有一個框）。
+- 搜尋換關鍵字再返回（$SPY → $NVDA）：舊關鍵字的卡片多停 0.16～0.24 秒。原因一：比網址只比路徑（都是 /search），改成連查詢字串一起比。
+  原因二（改完重量還是 0.08～0.16 秒）：網址改了之後 X 有一段 70～150ms 的長工作，requestAnimationFrame 要等它跑完才輪到，
+  這段時間畫面停在舊的卡片。改成只換查詢字串（同一個路徑）時，在 MutationObserver 裡（X 改畫面的同一個工作）直接 update()。
+  換了路徑的不這樣做：那時畫面可能還是上一頁的（個人頁也有分頁列，會被當成首頁），照舊等下一格。
+- 量到的小陷阱：收起來的長貼文，被藏住那幾行的連結 getBoundingClientRect 還在，但位置落在下一張卡片上（elementFromPoint 拿到的是下一張）。

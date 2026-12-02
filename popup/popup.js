@@ -19,7 +19,6 @@ for (const [id, key, def] of [
   ["grayFourchan", "grayFourchan", false],
   ["grayX", "grayX", false],
   ["xClassic", "xClassic", false],
-  ["xTwemoji", "xTwemoji", false],
 ]) {
   const el = document.getElementById(id);
   chrome.storage.local.get({ [key]: def }, (r) => {

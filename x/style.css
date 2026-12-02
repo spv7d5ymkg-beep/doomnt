@@ -47,8 +47,9 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
 .xc-post.xc-old {
   opacity: 0.5;
 }
+/* 滑鼠移上去稍微亮一點，但還是比一般的貼文淡（使用者 2026-12-02） */
 .xc-post.xc-old:hover {
-  opacity: 0.85;
+  opacity: 0.65;
 }
 .xc-post-social {
   margin-bottom: 2px;
@@ -88,12 +89,35 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   color: rgb(113, 118, 123);
   font-size: 13px;
 }
+/* 小標籤（img vid link poll）：小字、外面一圈細的灰框，每一塊一個框 */
+.xc-post-emoji > span,
+[data-xc-emoji]::after {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid rgba(113, 118, 123, 0.5);
+  border-radius: 4px;
+  font: 600 11px/16px -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
 .xc-post-text {
   max-width: 44em;
   margin-top: 6px;
   font: 400 17px/1.75 Georgia, "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* 內文的 #標籤、@提及、連結：藍色（跟 X 一樣），滑過去才有底線；卡片滑過去時整段的灰色底線不套到它們 */
+.xc-post-text .xc-link {
+  color: rgb(29, 155, 240);
+  text-decoration: none;
+}
+.xc-post-text .xc-link:hover {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+html.xc-classic .xc-post-text .xc-link {
+  color: rgb(29, 161, 242);
 }
 .xc-post-quote {
   margin-top: 10px;
@@ -290,6 +314,8 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
 html.xc-classic .xc-post,
 html.xc-classic .xc-feed-msg,
 html.xc-classic .xc-post-quote,
+html.xc-classic .xc-post-emoji > span,
+html.xc-classic [data-xc-emoji]::after,
 html.xc-classic #xc-pager button {
   border-color: rgb(56, 68, 77);
 }
@@ -316,7 +342,7 @@ html.xc-classic #xc-pager {
 
 /* ========== X 其他的清單（回覆、通知等）不顯示圖片、影片、連結預覽圖（content.js 的 hideMedia） ========== */
 /* [data-xc-media] 是圖片那一塊：整個不顯示（在貼文格子裡面，不是格子本身，不影響 X 的虛擬清單）。
-   作者那一行（User-Name）的 data-xc-emoji 是圖示（🖼️×2 🎬 🔗），畫在時間後面 */
+   作者那一行（User-Name）的 data-xc-emoji 是小標籤（img×2 vid link，框線見 .xc-post-emoji 那裡），畫在時間後面 */
 [data-xc-media] {
   display: none !important;
 }
@@ -336,10 +362,9 @@ html.xc-classic #xc-pager {
 [data-xc-emoji]::after {
   content: attr(data-xc-emoji);
   flex-shrink: 0;
+  align-self: center;
   margin-left: 6px;
   color: rgb(113, 118, 123);
-  font-size: 14px;
-  white-space: nowrap;
 }
 
 /* ========== 右欄拿掉、中間那欄加寬（content.js 的 isWide；私訊頁不動） ========== */
@@ -353,7 +378,7 @@ html.xc-wide [data-xc-wide] {
   max-width: none !important;
 }
 
-/* ========== 外觀（彈出視窗的開關，content.js 加上 html.xc-classic／html.xc-twemoji） ========== */
+/* ========== 外觀：舊版 Twitter 主題（彈出視窗的開關，content.js 加上 html.xc-classic） ========== */
 /* Twemoji：Mozilla 打包的 Twemoji 字型（fonts/TwemojiMozilla.ttf，CC-BY 4.0，見 fonts/LICENSE.md）。
    unicode-range 只包含表情符號會用到的字元，一般文字、數字、©®™ 照樣用原本的字型；
    所以把它放在字型清單最前面，只有表情符號會用到它 */
@@ -365,19 +390,27 @@ html.xc-wide [data-xc-wide] {
     U+23F8-23FA, U+24C2, U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935, U+2B05-2B07, U+2B1B-2B1C,
     U+2B50, U+2B55, U+3030, U+303D, U+3297, U+3299, U+FE0F, U+1F000-1FAFF, U+E0020-E007F;
 }
-/* X 的字型寫在很多條 class 規則上，所以直接蓋掉所有元素的 font-family（X 的圖示是 SVG，不受影響） */
-html.xc-twemoji body,
-html.xc-twemoji body * {
-  font-family: "Doomnt Twemoji", TwitterChirp, -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
-}
-/* 舊 Twitter：字型換回 Helvetica Neue（中文字由系統字型補上） */
+/* 字型換回 Helvetica Neue（中文字由系統字型補上）。X 的字型寫在很多條 class 規則上，所以直接蓋掉所有元素的 font-family
+   （X 的圖示是 SVG，不受影響） */
 html.xc-classic body,
 html.xc-classic body * {
-  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
-}
-html.xc-classic.xc-twemoji body,
-html.xc-classic.xc-twemoji body * {
   font-family: "Doomnt Twemoji", "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+}
+/* 左上角的 X 標誌換成藍鳥（--xc-bird 是 content.js 畫的 SVG）：X 的 <svg> 藏起來，外面那層 div 放藍鳥。
+   載入畫面（#placeholder）的大 X 也換 */
+html.xc-classic header[role="banner"] h1[role="heading"] > a[href="/home"] > div > svg,
+html.xc-classic #placeholder > svg {
+  visibility: hidden !important;
+}
+html.xc-classic header[role="banner"] h1[role="heading"] > a[href="/home"] > div,
+html.xc-classic #placeholder {
+  background-image: var(--xc-bird) !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  background-size: 32px 32px !important;
+}
+html.xc-classic #placeholder {
+  background-size: 72px 72px !important;
 }
 /* 舊 Twitter 主題：左側和發文框的「發文」按鈕是藍底白字（X 純黑模式是白底黑字）。
    其他顏色由 content.js 換成舊 Twitter 的深藍 Dim 配色 */
