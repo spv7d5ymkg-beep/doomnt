@@ -74,6 +74,19 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   background: rgba(113, 118, 123, 0.25);
   object-fit: cover;
 }
+/* 頭像＋名稱：點了開個人頁、滑鼠停上去跳出個人預覽（content.js 的 headLine） */
+.xc-post-who {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.xc-post-who:hover .xc-post-name {
+  text-decoration: underline;
+}
 .xc-post-name {
   overflow: hidden;
   font-weight: 700;
@@ -209,6 +222,66 @@ html.xc-classic .xc-post-text .xc-link {
   color: rgb(113, 118, 123);
   font-size: 13px;
 }
+/* 個人預覽（滑鼠停在卡片的頭像、名稱上）：跟 X 的差不多，沒有追蹤按鈕 */
+#xc-preview.xc-pv-user {
+  width: 300px;
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.xc-pv-avatar {
+  display: block;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: rgba(113, 118, 123, 0.25);
+  object-fit: cover;
+}
+.xc-pv-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.xc-pv-badge {
+  display: inline-flex;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: rgb(29, 155, 240);
+}
+.xc-pv-badge[data-kind="gold"] {
+  color: rgb(226, 181, 45);
+}
+.xc-pv-badge[data-kind="gray"] {
+  color: rgb(130, 154, 171);
+}
+.xc-pv-badge svg {
+  width: 100%;
+  height: 100%;
+}
+.xc-pv-handle {
+  color: rgb(113, 118, 123);
+}
+.xc-pv-bio {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.xc-pv-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  color: rgb(113, 118, 123);
+}
+.xc-pv-counts b {
+  color: var(--xc-fg, #e7e9ea);
+}
 /* 太長的貼文收起來（content.js 的 clampCard）：只顯示前 --xc-keep 行，卡片最後一個「展開／收起」 */
 .xc-post:not([data-xc-open]) .xc-post-text[data-xc-long] {
   display: -webkit-box;
@@ -324,8 +397,13 @@ html.xc-classic .xc-post-meta,
 html.xc-classic .xc-post-emoji,
 html.xc-classic .xc-post-quote,
 html.xc-classic .xc-feed-msg,
+html.xc-classic .xc-pv-handle,
+html.xc-classic .xc-pv-counts,
 html.xc-classic #xc-pager {
   color: rgb(136, 153, 166);
+}
+html.xc-classic .xc-pv-badge[data-kind="blue"] {
+  color: rgb(29, 161, 242);
 }
 
 /* ========== 貼文頁回覆下面的推薦貼文（content.js 的 renderPostPage） ========== */
@@ -353,6 +431,7 @@ html.xc-classic #xc-pager {
 [data-xc-av]::before {
   content: "";
   flex: none;
+  align-self: center;
   width: 18px;
   height: 18px;
   margin-right: 6px;

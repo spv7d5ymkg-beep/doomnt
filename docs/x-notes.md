@@ -315,3 +315,11 @@
   這段時間畫面停在舊的卡片。改成只換查詢字串（同一個路徑）時，在 MutationObserver 裡（X 改畫面的同一個工作）直接 update()。
   換了路徑的不這樣做：那時畫面可能還是上一頁的（個人頁也有分頁列，會被當成首頁），照舊等下一格。
 - 量到的小陷阱：收起來的長貼文，被藏住那幾行的連結 getBoundingClientRect 還在，但位置落在下一張卡片上（elementFromPoint 拿到的是下一張）。
+
+## 個人預覽（2026-12-02）
+- 使用者：滑鼠停在頭像、名稱上要有個人預覽（以前 X 有）。Doomn't 的卡片不是 X 的元素，X 的預覽不會出現，所以自己畫：
+  大頭像（_200x200）、名稱、認證勾勾（Doomn't 自己畫的圓形打勾，藍／金／灰）、@帳號、自我介紹、正在跟隨／跟隨者，沒有追蹤按鈕。頭像、名稱點了開個人頁。
+- 使用者資料（SearchTimeline 量的）：`profile_bio.description`、`relationship_counts.{following,followers}`、`is_blue_verified`、
+  `verification.verified_type`（Business／Government），`legacy` 是空的；舊格式的 legacy.description／friends_count／followers_count 也讀。
+- X 自己的清單：小頭像原本畫在 User-Name 的 ::before，在 X 的名稱連結外面，停在上面沒有 X 的預覽。改畫在名稱連結（`a[role=link]`）
+  裡第一層那一排（名稱＋認證，flex row）的最前面，停在小頭像上就是停在 X 的連結上，X 的預覽照樣跳出來。

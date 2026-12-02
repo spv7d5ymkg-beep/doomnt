@@ -347,8 +347,25 @@
     const u = (r.core && r.core.user_results && r.core.user_results.result) || {};
     const c = u.core || {};
     const l = u.legacy || {};
-    return { name: c.name || l.name || "", handle: c.screen_name || l.screen_name || "", avatar: avatarUrl((u.avatar && u.avatar.image_url) || l.profile_image_url_https) };
+    const rc = u.relationship_counts || {};
+    let bio = (u.profile_bio && u.profile_bio.description) || l.description || "";
+    // 自我介紹裡的連結是 t.co 短網址：換成畫面上的文字（display_url），跟內文一樣
+    const ents = (u.profile_bio && u.profile_bio.entities) || l.entities || {};
+    for (const e of (ents.description && ents.description.urls) || []) if (e.url && e.display_url) bio = String(bio).split(e.url).join(e.display_url);
+    const num = (...xs) => xs.find((x) => typeof x === "number" && x >= 0);
+    return {
+      name: c.name || l.name || "",
+      handle: c.screen_name || l.screen_name || "",
+      avatar: avatarUrl((u.avatar && u.avatar.image_url) || l.profile_image_url_https),
+      // 個人預覽（滑鼠停在頭像、名稱上）用：自我介紹、正在跟隨／跟隨者人數、認證（2026-12-02 量的：relationship_counts、profile_bio，舊的在 legacy）
+      bio: String(bio).slice(0, 300),
+      following: num(rc.following, l.friends_count),
+      followers: num(rc.followers, l.followers_count),
+      badge: u.verification && u.verification.verified_type === "Business" ? "gold" : u.verification && u.verification.verified_type === "Government" ? "gray" : u.is_blue_verified ? "blue" : "",
+    };
   }
+  // 個人預覽的資料（存在貼文上）
+  const profileOf = (user) => ({ bio: user.bio, following: user.following, followers: user.followers, badge: user.badge });
   // 預覽小視窗用的網址只收 X 自己的圖片、影片伺服器
   const pbsUrl = (u) => (typeof u === "string" && /^https:\/\/pbs\.twimg\.com\//.test(u) ? u : "");
   const vidUrl = (u) => (typeof u === "string" && /^https:\/\/video\.twimg\.com\//.test(u) ? u : "");
@@ -436,6 +453,7 @@
       handle: user.handle,
       name: user.name || user.handle,
       avatar: user.avatar,
+      profile: profileOf(user),
       time: L.created_at ? new Date(L.created_at).toISOString() : "",
       social: (social && social.text) || "",
       text: textOf(r),
@@ -451,6 +469,7 @@
             name: quote.name,
             handle: quote.handle,
             avatar: quote.avatar,
+            profile: quote.profile,
             text: quote.text,
             links: quote.links,
             photos: quote.photos,
@@ -773,7 +792,23 @@
     av.loading = "lazy";
     av.decoding = "async";
     if (p.avatar) av.src = p.avatar;
-    head.append(av, el("span", "xc-post-name", p.name), el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
+    // 頭像和名稱：點了開個人頁、滑鼠停上去跳出個人預覽（跟 X 一樣）。卡片本身是 <a>，所以自己處理點擊、不往外傳
+    const who = el("a", "xc-post-who");
+    who.append(av, el("span", "xc-post-name", p.name));
+    if (p.handle) {
+      const href = "/" + p.handle;
+      who.href = href;
+      who.setAttribute("data-xc-pv", "");
+      who.xcPv = { user: { name: p.name, handle: p.handle, avatar: p.avatar, ...(p.profile || {}) } };
+      who.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        hidePreview();
+        openHref(href);
+      });
+    }
+    head.append(who, el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
     const e = emojiOf(p);
     if (e) head.appendChild(e);
     return head;
@@ -943,9 +978,55 @@
     img.src = /\/media\//.test(it.img) && !it.img.includes("?") ? it.img + "?name=small" : it.img;
     return img;
   }
+  // 認證的小勾勾（Doomn't 自己畫的圓形打勾；藍：付費認證、金：企業、灰：政府）
+  function badgeEl(kind) {
+    const span = el("span", "xc-pv-badge");
+    span.dataset.kind = kind;
+    span.innerHTML =
+      '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="currentColor"/><path d="M4.6 8.3l2.2 2.2 4.6-4.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return span;
+  }
+  // 人數：跟 X 一樣縮寫（1.2K、92 萬）
+  function countText(n) {
+    try {
+      return new Intl.NumberFormat(doomntI18n.lang === "en" ? "en" : "zh-TW", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+    } catch {
+      return String(n);
+    }
+  }
+  // 個人預覽：大頭像、名稱、認證、@帳號、自我介紹、正在跟隨／跟隨者（沒有追蹤按鈕）。舊的快取沒有自我介紹和人數就只有名稱
+  function profilePreview(box, u) {
+    box.classList.add("xc-pv-user");
+    const av = el("img", "xc-pv-avatar");
+    av.alt = "";
+    if (u.avatar) av.src = u.avatar.replace(/_normal(\.\w+)$/, "_200x200$1");
+    box.appendChild(av);
+    const name = el("div", "xc-pv-name");
+    name.appendChild(el("span", "", u.name || u.handle));
+    if (u.badge) name.appendChild(badgeEl(u.badge));
+    box.append(name, el("div", "xc-pv-handle", "@" + u.handle));
+    if (u.bio) box.appendChild(el("div", "xc-pv-bio", u.bio));
+    if (u.following != null || u.followers != null) {
+      const counts = el("div", "xc-pv-counts");
+      for (const [n, key] of [
+        [u.following, "xFollowingCount"],
+        [u.followers, "xFollowersCount"],
+      ]) {
+        if (n == null) continue;
+        const c = el("span");
+        c.append(el("b", "", countText(n)), " " + t(key));
+        counts.appendChild(c);
+      }
+      box.appendChild(counts);
+    }
+  }
   function buildPreview(pv) {
     const box = el("div");
     box.id = "xc-preview";
+    if (pv.user) {
+      profilePreview(box, pv.user);
+      return box;
+    }
     const items = (pv.items || []).slice(0, 4);
     if (items.length) {
       const grid = el("div", "xc-pv-grid");
@@ -1407,9 +1488,13 @@
     if (!col.hasAttribute("data-xc-avcol")) col.setAttribute("data-xc-avcol", "");
     const img = av.querySelector('img[src^="https://pbs.twimg.com/"]');
     const url = img ? 'url("' + img.src.replace(/["\\]/g, "") + '")' : "";
-    if (!name.hasAttribute("data-xc-av")) name.setAttribute("data-xc-av", "");
-    if (url && name.style.getPropertyValue("--xc-av") !== url) name.style.setProperty("--xc-av", url);
-    if (keep) keep.add(col).add(name);
+    // 小頭像畫在名稱連結裡面那一排（名稱＋認證）的最前面：滑鼠停在小頭像上就是停在 X 的名稱連結上，
+    // X 原本的個人預覽照樣跳出來、點了開個人頁（2026-12-02 使用者要的）。找不到連結就畫在 User-Name 前面
+    const link = name.querySelector('a[role="link"][href]');
+    const row = (link && link.firstElementChild) || name;
+    if (!row.hasAttribute("data-xc-av")) row.setAttribute("data-xc-av", "");
+    if (url && row.style.getPropertyValue("--xc-av") !== url) row.style.setProperty("--xc-av", url);
+    if (keep) keep.add(col).add(row);
   }
   const focalId = () => (isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null);
   // 新加進頁面的貼文：在 MutationObserver 裡馬上藏（瀏覽器畫出來之前），不然貼文會先帶著圖片畫出來再變矮、畫面跳（2026-12-02 量到）
