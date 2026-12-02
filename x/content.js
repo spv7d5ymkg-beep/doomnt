@@ -288,8 +288,9 @@
   // 這時沿用開對話框之前的網址，不然首頁的封鎖規則會失效，被蓋住的貼文就從對話框後面露出來（2026-11-27 量到）
   const modalOpen = () => !!document.querySelector('[aria-modal="true"]');
   let pageHref = location.href;
+  // 回覆、引用的發文視窗（/intent/post、/compose/post）也一樣：底下還是原本那一頁
   function pageUrl() {
-    if (!modalOpen() || !pageHref) pageHref = location.href;
+    if ((!modalOpen() && !/^\/(intent|compose)\//.test(location.pathname)) || !pageHref) pageHref = location.href;
     return new URL(pageHref);
   }
   const isHome = () => pageUrl().pathname === "/home";
@@ -471,6 +472,9 @@
       poll: !!p.poll,
       quote: q ? { name: q.name || "", handle: q.handle || "", text: q.text || "", photos: q.photo ? 1 : count(q.photos), video: !!q.video, link: !!q.link } : null,
       counts: p.counts && typeof p.counts === "object" ? p.counts : null,
+      liked: !!p.liked,
+      reposted: !!p.reposted,
+      bookmarked: !!p.bookmarked,
       src: p.src,
     };
   }
@@ -685,6 +689,10 @@
         ? { name: quote.name, handle: quote.handle, text: quote.text, photos: quote.photos, video: quote.video, link: quote.link }
         : null,
       counts: { reply: L.reply_count || 0, repost: (L.retweet_count || 0) + (L.quote_count || 0), like: L.favorite_count || 0, views: (r.views && r.views.count) || "" },
+      // 自己按過沒有（按鈕的顏色）
+      liked: !!L.favorited,
+      reposted: !!L.retweeted,
+      bookmarked: !!L.bookmarked,
     };
   }
   // instructions → { posts（依 X 的順序；推廣貼文、推薦追蹤等不要）, bottom（下一頁的 cursor） }
@@ -982,6 +990,7 @@
     repost: "M17 3l3 3-3 3M20 6H8a3 3 0 0 0-3 3v2M7 21l-3-3 3-3M4 18h12a3 3 0 0 0 3-3v-2",
     like: "M12 20s-7-4.4-7-9.7A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.3C19 15.6 12 20 12 20z",
     views: "M5 20v-7M10 20V6M15 20v-9M20 20V9",
+    bookmark: "M6 4h12v16l-6-4.5L6 20z",
   };
   function icon(name) {
     const ns = "http://www.w3.org/2000/svg";
@@ -1000,6 +1009,153 @@
     if (e) head.appendChild(el("span", "xc-post-emoji", e));
     return head;
   }
+  // ---------- 卡片下面的按鈕：回覆、轉推（選單：轉推／引用）、喜歡、觀看數、書籤 ----------
+  // 回覆、引用：打開 X 自己的發文視窗（/intent/post），發不發由使用者在 X 的視窗裡決定。
+  // 喜歡、轉推、書籤：請 x/hook.js 用 X 自己的動作送出（bridgeAct），畫面先變、失敗再變回來並顯示提示。
+  const pendingAct = new Map();
+  function bridgeAct(op, vars) {
+    return new Promise((resolve) => {
+      const id = "a" + ++fetchSeq + "-" + Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => {
+        pendingAct.delete(id);
+        resolve(false);
+      }, FETCH_TIMEOUT_MS);
+      pendingAct.set(id, (d) => {
+        clearTimeout(timer);
+        resolve(!!d.ok);
+      });
+      window.postMessage({ dx: "act", id, op, vars }, location.origin);
+    });
+  }
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.dx !== "acted") return;
+    const cb = pendingAct.get(e.data.id);
+    if (cb) {
+      pendingAct.delete(e.data.id);
+      cb(e.data);
+    }
+  });
+  // 同一則貼文在清單裡、副本裡可能有好幾份：狀態一起改
+  function samePosts(id) {
+    const out = [];
+    for (const v of views.values()) for (const p of v.items) if (p.id === id) out.push(p);
+    for (const p of readPosts) if (p.id === id) out.push(p);
+    return out;
+  }
+  function setPostState(id, key, on, countKey) {
+    for (const p of samePosts(id)) {
+      if (!!p[key] === on) continue;
+      p[key] = on;
+      if (countKey && p.counts) p.counts[countKey] = Math.max(0, (+p.counts[countKey] || 0) + (on ? 1 : -1));
+    }
+    saveReadSoon();
+  }
+  let toastEl = null;
+  let toastTimer = 0;
+  function toast(text) {
+    if (!toastEl) {
+      toastEl = el("div", "xc-own");
+      toastEl.id = "xc-toast";
+    }
+    if (!toastEl.isConnected && document.body) document.body.appendChild(toastEl);
+    setText(toastEl, text);
+    setClass(toastEl, "xc-show", true);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => setClass(toastEl, "xc-show", false), 3000);
+  }
+  // 發文視窗關掉後回到原本那一頁（X 的 /intent/post 關掉時會回首頁）
+  let composeReturn = null;
+  function openCompose(href) {
+    composeReturn = pageUrl().pathname + pageUrl().search;
+    goTo(href);
+  }
+  function checkComposeReturn() {
+    if (!composeReturn || modalOpen() || /^\/(intent|compose)\//.test(location.pathname)) return;
+    const back = composeReturn;
+    composeReturn = null;
+    if (location.pathname + location.search !== back) goTo(back);
+  }
+  async function toggle(p, key, onOp, offOp, countKey, vars) {
+    const on = !p[key];
+    setPostState(p.id, key, on, countKey);
+    feedSig = "";
+    update();
+    const ok = await bridgeAct(on ? onOp : offOp, vars(on));
+    if (!ok) {
+      setPostState(p.id, key, !on, countKey);
+      feedSig = "";
+      update();
+      toast(t("xActFailed"));
+    }
+  }
+  let menuEl = null;
+  function closeMenu() {
+    if (menuEl && menuEl.parentElement) menuEl.remove();
+  }
+  document.addEventListener("click", (e) => {
+    if (menuEl && menuEl.isConnected && !menuEl.contains(e.target)) closeMenu();
+  });
+  function repostMenu(p, anchor) {
+    closeMenu();
+    menuEl = el("div", "xc-own xc-menu");
+    const item = (text, fn) => {
+      const b = el("button", "", text);
+      b.type = "button";
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+        fn();
+      });
+      menuEl.appendChild(b);
+    };
+    item(p.reposted ? t("xUndoRepost") : t("xRepost"), () =>
+      toggle(p, "reposted", "CreateRetweet", "DeleteRetweet", "repost", (on) =>
+        on ? { tweet_id: p.id, dark_request: false } : { source_tweet_id: p.id, dark_request: false },
+      ),
+    );
+    item(t("xQuote"), () =>
+      openCompose("/intent/post?url=" + encodeURIComponent(location.origin + "/" + (p.handle || "i") + "/status/" + p.id)),
+    );
+    const r = anchor.getBoundingClientRect();
+    menuEl.style.left = Math.round(r.left + window.scrollX) + "px";
+    menuEl.style.top = Math.round(r.bottom + window.scrollY + 4) + "px";
+    document.body.appendChild(menuEl);
+  }
+  function actionBar(p) {
+    const bar = el("div", "xc-post-counts");
+    const num = (v) => (v === "" || v == null ? "" : shortNum(v));
+    const button = (kind, label, count, active, onClick) => {
+      const b = el("button", "xc-act xc-act-" + kind + (active ? " xc-on" : ""));
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      b.setAttribute("aria-pressed", active ? "true" : "false");
+      b.append(icon(kind), document.createTextNode(num(count)));
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick(b);
+      });
+      return b;
+    };
+    bar.append(
+      button("reply", t("xReply"), p.counts.reply, false, () => openCompose("/intent/post?in_reply_to=" + p.id)),
+      button("repost", t("xRepost"), p.counts.repost, p.reposted, (b) => repostMenu(p, b)),
+      button("like", t("xLike"), p.counts.like, p.liked, () =>
+        toggle(p, "liked", "FavoriteTweet", "UnfavoriteTweet", "like", () => ({ tweet_id: p.id })),
+      ),
+    );
+    const viewCount = el("span", "xc-act-views");
+    viewCount.append(icon("views"), document.createTextNode(num(p.counts.views)));
+    bar.appendChild(viewCount);
+    bar.appendChild(
+      button("bookmark", t("xBookmark"), "", p.bookmarked, () =>
+        toggle(p, "bookmarked", "CreateBookmark", "DeleteBookmark", null, () => ({ tweet_id: p.id })),
+      ),
+    );
+    return bar;
+  }
+
   // X 的網址：站內換頁（不重新載入整頁），Doomn't 的清單狀態才留得住；按著 Cmd／Ctrl 等照瀏覽器原本的方式開新分頁
   function goTo(href) {
     history.pushState({}, "", href);
@@ -1033,15 +1189,7 @@
       if (p.quote.text) q.appendChild(el("div", "xc-post-text", p.quote.text));
       body.appendChild(q);
     }
-    if (p.counts) {
-      const counts = el("div", "xc-post-counts");
-      for (const k of ["reply", "repost", "like", "views"]) {
-        const s = el("span");
-        s.append(icon(k), document.createTextNode(p.counts[k] === "" || p.counts[k] == null ? "" : shortNum(p.counts[k])));
-        counts.appendChild(s);
-      }
-      body.appendChild(counts);
-    }
+    if (p.counts) body.appendChild(actionBar(p));
     row.append(avatar, body);
     a.appendChild(row);
     return a;
@@ -1824,6 +1972,7 @@
       if (root.style.getPropertyValue("--xc-fg") !== cs.color) root.style.setProperty("--xc-fg", cs.color);
       if (root.style.getPropertyValue("--xc-bg") !== cs.backgroundColor) root.style.setProperty("--xc-bg", cs.backgroundColor);
     }
+    checkComposeReturn();
     renderStory(surf);
     let v = null;
     try {

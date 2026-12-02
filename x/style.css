@@ -112,25 +112,101 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
 }
 .xc-post-counts {
   display: flex;
-  gap: 32px;
-  margin-top: 8px;
+  justify-content: space-between;
+  max-width: 520px;
+  margin-top: 6px;
   color: rgb(113, 118, 123);
   font-size: 13px;
 }
-.xc-post-counts span {
+.xc-post-counts > * {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 48px;
 }
 .xc-post-counts svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+/* 按鈕：回覆、轉推、喜歡、書籤（content.js 的 actionBar）；按過的變色，跟 X 一樣 */
+.xc-act {
+  margin: -6px 0;
+  padding: 6px 8px 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.xc-act-bookmark {
+  min-width: 0 !important;
+  padding-right: 0;
+}
+.xc-act-reply:hover,
+.xc-act-bookmark:hover,
+.xc-act-bookmark.xc-on {
+  color: rgb(29, 155, 240);
+}
+.xc-act-repost:hover,
+.xc-act-repost.xc-on {
+  color: rgb(0, 186, 124);
+}
+.xc-act-like:hover,
+.xc-act-like.xc-on {
+  color: rgb(249, 24, 128);
+}
+.xc-act.xc-on svg {
+  fill: currentColor;
+}
+.xc-act-repost.xc-on svg {
+  fill: none;
+  stroke-width: 2.4;
+}
+/* 轉推的選單（轉推／引用） */
+.xc-menu {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px 0;
+  border-radius: 12px;
+  background: var(--xc-bg, #fff);
+  box-shadow: 0 0 12px rgba(113, 118, 123, 0.4);
+}
+.xc-menu button {
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--xc-fg, #0f1419);
+  font: 700 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.xc-menu button:hover {
+  background: rgba(113, 118, 123, 0.12);
+}
+/* 按鈕沒有成功時的提示（畫面下方正中間） */
+#xc-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 30;
+  display: none;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgb(29, 155, 240);
+  color: #fff;
+  font: 400 15px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  transform: translateX(-50%);
+}
+#xc-toast.xc-show {
+  display: block;
 }
 /* 載入中、沒有貼文、「顯示最新貼文」、「載入 N 則新貼文」 */
 .xc-feed-msg {
