@@ -79,6 +79,12 @@
 - **畫面**：X 的 section 加 `data-xc-xlist`（display: none），前面插 `#xc-feed`。卡片是 `<a href="/帳號/status/ID">`，
   一般點擊改成 `history.pushState` + `popstate`（X 的路由會接手，不重新載入整頁，Doomn't 的狀態才留得住）。
   從貼文回來時 X 會把捲動位置設回它自己的，所以 1.5 秒內多捲幾次回原本的位置。
+- **卡片的按鈕**（2.59）：X 的喜歡／轉推／書籤 GraphQL 動作要帶 `x-client-transaction-id`（X 自己的程式算的防機器人驗證碼），
+  自己發一律 404；不破解、不重用這個驗證碼。改成按 X 自己的按鈕：喜歡、轉推按藏起來的 X 清單裡同一則貼文的
+  `[data-testid="like|unlike|retweet|unretweet"]`（轉推再按選單的 `retweetConfirm`／`unretweetConfirm`）；
+  X 清單的貼文沒有書籤按鈕（在分享選單裡，選項沒有 data-testid），只有貼文頁有（`bookmark`／`removeBookmark`），
+  所以蓋上「處理中…」、站內換頁到貼文頁按，再 history.back()。貼文頁先用快取畫出舊狀態，要等 1 秒多才是最新的（一開始誤判過）。
+  X 的頁面不能放進 iframe（試過，被擋）。回覆、引用用 `/intent/post?in_reply_to=ID`、`/intent/post?url=貼文網址`。
 - 拿不到資料（6 秒內 X 沒有發第一批，例如擴充功能重新載入後 X 用快取）：照常顯示 X 原本的清單，不擋 X 的下一頁。
 
 ## 3. Doomn't 的做法（x/content.js）
