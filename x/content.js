@@ -538,8 +538,9 @@
   // 可能會換成自己的清單的網址：一開始先把 X 的清單藏起來（等 Doomn't 的清單出來，或 FEED_WAIT_MS 到了再決定），不讓它先閃一下。
   // 個人頁的網址跟 /explore、/notifications 等長得一樣，排除 X 自己的頁面
   const NOT_PROFILE = /^\/(explore|notifications|messages|i|settings|compose|search|home|bookmarks|jobs|lists|communities|premium|login|logout|signup|account|hashtag|intent|share|tos|privacy)(\/|$)/;
-  const maybeFeedPath = (p) => /^\/(home|search|i\/lists\/\d+)\/?$/.test(p) || (PROFILE_RE.test(p) && !NOT_PROFILE.test(p));
+  const maybeFeedPath = (p) => /^\/(home|search|i\/lists\/\d+|i\/trending\/\d+)\/?$/.test(p) || (PROFILE_RE.test(p) && !NOT_PROFILE.test(p));
   let waitPath = location.pathname;
+  let pendingTab = null; // 按了、X 還沒切過去的首頁分頁
   let waitSince = Date.now();
   if (maybeFeedPath(location.pathname)) root.classList.add("xc-feed-wait");
   function stopWaiting(force) {
@@ -548,8 +549,10 @@
       waitPath = p;
       waitSince = Date.now();
     }
+    // 剛按了首頁的另一個分頁、X 還沒換過去（aria-selected 還沒變）：畫出來的還是舊分頁的清單，繼續等
+    if (pendingTab && (pendingTab.getAttribute("aria-selected") === "true" || !pendingTab.isConnected || Date.now() - waitSince > FEED_WAIT_MS)) pendingTab = null;
     // 頁面還在畫（還認不出是哪一種地方）：最多等 FEED_WAIT_MS
-    const keep = !force && maybeFeedPath(p) && Date.now() - waitSince < FEED_WAIT_MS;
+    const keep = (!force || !!pendingTab) && maybeFeedPath(p) && Date.now() - waitSince < FEED_WAIT_MS;
     setClass(root, "xc-feed-wait", keep);
   }
 
@@ -741,9 +744,11 @@
     return head;
   }
   // X 的網址：站內換頁（不重新載入整頁），Doomn't 的清單狀態才留得住；按著 Cmd／Ctrl 等照瀏覽器原本的方式開新分頁
+  // X 的路由每一筆歷史都有 state.key（{ key: "6 碼" }）；沒有 key 的話，在那一頁打開回覆視窗（/compose/post）時，
+  // 視窗後面的背景會畫錯成首頁（2026-12-02 量到；X 自己換頁、或帶 key 就正常）
   function goTo(href) {
-    history.pushState({}, "", href);
-    window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+    history.pushState({ key: Math.random().toString(36).slice(2, 8) }, "", href);
+    window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
   }
   const postHref = (p) => (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
   // 打開貼文：記下捲動位置，回來時捲回去
@@ -1012,18 +1017,37 @@
     return nav;
   }
   let userScrolled = 0;
-  for (const ev of ["wheel", "touchmove", "keydown"]) window.addEventListener(ev, () => (userScrolled = Date.now()), { passive: true, capture: true });
+  // mousedown：拖捲軸、按「下一頁」等（之後的捲動是使用者要的，不要捲回去）
+  for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) window.addEventListener(ev, () => (userScrolled = Date.now()), { passive: true, capture: true });
   // 從貼文回來：捲回原本的位置。X 自己會把捲動位置設回它記的（藏起來的清單的）位置，而且時間不一定，
   // 所以在 1.5 秒內多捲幾次；使用者自己動了就停（2026-12-02：只捲一次的話會被 X 捲回最上面）
+  // 先在同一個畫面更新裡捲過去（清單剛換上，不會先在最上面閃一下再跳）；之後 2.5 秒內 X 再捲走（故事頁量到 1 秒後才捲），
+  // 在 scroll 事件裡馬上捲回來（scroll 事件在畫面更新之前，看不到跳動），計時器是保險
+  let restoreTo = null; // { y, start, until }
   function restoreScroll(y) {
     const start = Date.now();
-    for (const ms of [0, 100, 300, 600, 1000, 1500]) {
+    restoreTo = { y, start, until: start + 2500 };
+    if (Math.abs(window.scrollY - y) > 20) window.scrollTo(0, y);
+    for (const ms of [100, 300, 600, 1000, 1500, 2500]) {
       setTimeout(() => {
         if (userScrolled > start) return;
         if (Math.abs(window.scrollY - y) > 20) window.scrollTo(0, y);
       }, ms);
     }
   }
+  window.addEventListener(
+    "scroll",
+    () => {
+      const r = restoreTo;
+      if (!r) return;
+      if (Date.now() > r.until || userScrolled > r.start || !shownKey) {
+        restoreTo = null;
+        return;
+      }
+      if (Math.abs(window.scrollY - r.y) > 20) window.scrollTo(0, r.y);
+    },
+    { passive: true },
+  );
   function renderFeed() {
     const info = viewInfo();
     const section = info ? (info.kind === "story" ? storySection() : timelineSection()) : null;
@@ -1084,16 +1108,18 @@
     const failed = loading && (v.failed >= 3 || (!v.req && !v.fetching && now - v.waitSince > FEED_WAIT_MS * 2));
 
     // 有變才重畫（畫面上的東西不會一直被換掉）
-    const sig = [v.key, v.page, lastPage, loading, failed, lineAt, replayable(v) || !!v.fresh, doomntI18n.lang, pageItems.map((p) => p.id).join(",")].join("|");
+    // 「顯示最新貼文」看地方的種類決定（搜尋以外都有），不等 X 的請求樣板：不然卡片先畫出來、樣板到了才多一列，整排往下推（2026-12-02 量到）
+    const newest = v.kind !== "search" || !!v.fresh;
+    const sig = [v.key, v.page, lastPage, loading, failed, lineAt, newest, doomntI18n.lang, pageItems.map((p) => p.id).join(",")].join("|");
     if (sig !== feedSig) {
       feedSig = sig;
       const parts = [];
       // 第 1 頁最上面：重新載入最新的貼文（取代 X 的「顯示 N 則新貼文」）。搜尋要重新整理頁面（照樣板重發會被 X 拒絕）
-      if (v.page === 0 && (replayable(v) || v.fresh))
+      if (v.page === 0 && newest)
         parts.push(
           feedMessage("", t("xFeedNewest"), () => {
             if (v.fresh) setItems(v, v.fresh.parsed, v.fresh.req);
-            else fetchMore(v, true);
+            else if (replayable(v)) fetchMore(v, true);
             feedSig = "";
             update();
             window.scrollTo({ top: 0, behavior: "instant" });
@@ -1577,13 +1603,54 @@
       update();
     }, 150);
   }
+  // 站內換頁到可能是清單的地方（例如從貼文按上一頁回到首頁）：X 先把它自己的清單畫出來，等 150ms 的話會先露出 X 的清單、
+  // 再換成 Doomn't 的（2026-12-02 量：約 0.5 秒）。所以網址一變就先把 X 的清單藏起來（xc-feed-wait），
+  // 等待中每次畫面更新前都檢查一次（requestAnimationFrame），清單一出來就換上
+  let moPath = location.pathname;
+  let rafPending = 0;
+  function startWait() {
+    root.classList.add("xc-feed-wait");
+    waitPath = location.pathname;
+    waitSince = Date.now();
+  }
+  function urgent() {
+    const p = location.pathname;
+    if (p !== moPath) {
+      moPath = p;
+      if (maybeFeedPath(p)) startWait();
+    }
+    return root.classList.contains("xc-feed-wait");
+  }
+  // 首頁換分頁（為你推薦、追蹤中、主題）：網址不變，X 一樣先畫它自己的清單（2026-12-02 量：0.3～0.7 秒），按下去就先藏
+  document.addEventListener(
+    "click",
+    (e) => {
+      const tab = e.target.closest && e.target.closest('[role="tab"]');
+      if (tab && isHome() && tab.getAttribute("aria-selected") !== "true" && tabList() && tabList().contains(tab)) {
+        startWait();
+        pendingTab = tab;
+        scheduleNow();
+      }
+    },
+    true,
+  );
+  function scheduleNow() {
+    if (rafPending) return;
+    rafPending = requestAnimationFrame(() => {
+      rafPending = 0;
+      clearTimeout(pending);
+      pending = 0;
+      update();
+    });
+  }
   new MutationObserver((records) => {
     try {
       hideMediaNow(records);
     } catch (err) {
       console.error("[Doomn't] hideMediaNow", err);
     }
-    schedule();
+    if (urgent()) scheduleNow();
+    else schedule();
   }).observe(document, { childList: true, subtree: true });
   // 站內換頁（網址變了）、點分頁（aria-selected 變了不會有 childList 變動）、回到前景、視窗大小改變
   let lastHref = location.href;
