@@ -871,13 +871,13 @@
     return false;
   }
   // 下一頁：請 x/hook.js 把 X 自己扣住的那個請求放行（cursor 要對得上），等它回來
-  function xPage(cursor) {
+  function xPage(cursor, waitMs) {
     if (xPages.has(cursor)) return Promise.resolve(xPages.get(cursor));
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         waitingPage.delete(cursor);
         resolve(null);
-      }, PAGE_WAIT_MS);
+      }, waitMs);
       waitingPage.set(cursor, (p) => {
         clearTimeout(timer);
         resolve(p);
@@ -890,12 +890,16 @@
     v.fetching = true;
     schedule();
     let parsed = null;
-    // 下一頁：先用 X 自己的請求；X 一直沒發（例如藏起來的清單沒有再要），才照樣板自己發一次
-    if (!fresh && v.cursor) parsed = await xPage(v.cursor);
+    // 下一頁：先用 X 自己的請求（X 已經要過的、或是扣住的那一個）。
+    // POST 的時間軸（首頁的各分頁）照樣板重發 X 也接受，X 自己的請求有時要等好幾秒才發（2026-12-02 量：4 秒），所以只等一下就自己發；
+    // GET 的（搜尋、個人頁等）重發會被 X 拒絕（404），要等 X 自己發
+    const canReplay = v.req.m === "POST";
+    if (!fresh && v.cursor) parsed = await xPage(v.cursor, canReplay ? 1200 : PAGE_WAIT_MS);
     if (!parsed) {
       const res = await bridgeFetch(v.req, fresh ? null : v.cursor);
       if (res && res.status === 200 && res.json) parsed = parseTimeline(res.json);
     }
+    if (!parsed && !fresh && v.cursor && canReplay) parsed = await xPage(v.cursor, PAGE_WAIT_MS);
     v.fetching = false;
     if (!parsed) {
       v.failed++;
