@@ -1219,35 +1219,71 @@
     if (quote && art.contains(quote)) return quote.querySelector('[data-testid="User-Name"]');
     return own(art, '[data-testid="User-Name"]')[0] || null;
   }
-  function hideMedia() {
-    const focal = isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null;
-    const boxes = new Set();
-    const emojis = new Map(); // User-Name → [圖示, …]
-    const add = (box, art, list) => {
-      boxes.add(box);
-      if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
-      const line = list.length && nameLineOf(box, art);
-      if (line) emojis.set(line, (emojis.get(line) || []).concat(list));
-    };
-    for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
-      if (focal && postId(art) === focal) continue;
-      for (const card of art.querySelectorAll('[data-testid="card.wrapper"]')) {
-        const small = card.querySelector('[data-testid="card.layoutSmall.media"]');
-        if (small) {
-          add(small, art, []); // 小卡片：只藏左邊的小圖（標題本來就在旁邊），不加圖示
-          continue;
-        }
-        if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) add(card, art, [EMOJI_VIDEO]);
-        else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, art, [EMOJI_LINK]);
+  // 一則貼文：找出要藏的圖片範圍和要加的圖示，交給 add(範圍, 圖示)
+  function scanArticle(art, add) {
+    for (const card of art.querySelectorAll('[data-testid="card.wrapper"]')) {
+      const small = card.querySelector('[data-testid="card.layoutSmall.media"]');
+      if (small) {
+        add(small, []); // 小卡片：只藏左邊的小圖（標題本來就在旁邊），不加圖示
+        continue;
       }
-      for (const m of art.querySelectorAll(MEDIA_SEL)) {
-        if (m.closest('[data-testid="card.wrapper"]')) continue;
-        const box = mediaBox(m, art);
-        if (boxes.has(box)) continue;
-        add(box, art, mediaEmoji(box));
+      if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) add(card, [EMOJI_VIDEO]);
+      else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, [EMOJI_LINK]);
+    }
+    const seen = new Set();
+    for (const m of art.querySelectorAll(MEDIA_SEL)) {
+      if (m.closest('[data-testid="card.wrapper"]')) continue;
+      const box = mediaBox(m, art);
+      if (seen.has(box)) continue;
+      seen.add(box);
+      add(box, mediaEmoji(box));
+    }
+  }
+  const focalId = () => (isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null);
+  // 新加進頁面的貼文：在 MutationObserver 裡馬上藏（瀏覽器畫出來之前）。
+  // 等 150ms 一次的 update() 才藏的話，貼文會先帶著圖片畫出來再變矮，X 重新排位置，畫面會跳（2026-12-02 量到）。
+  // （試過用 CSS 的 :has() 直接藏，但每次重新計算樣式要 0.5 秒以上，捲動很卡，不能用）
+  function hideMediaNow(records) {
+    if (dead) return;
+    const arts = new Set();
+    for (const r of records) {
+      for (const node of r.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const up = node.closest && node.closest('article[data-testid="tweet"]');
+        if (up) arts.add(up);
+        else if (node.querySelectorAll) for (const a of node.querySelectorAll('article[data-testid="tweet"]')) arts.add(a);
       }
     }
-    // 不再需要藏的（例如換頁後變成貼文頁的那則本身）：拿掉標記
+    if (!arts.size) return;
+    const focal = focalId();
+    for (const art of arts) {
+      if (focal && postId(art) === focal) continue;
+      const lines = new Map();
+      scanArticle(art, (box, list) => {
+        if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
+        const line = list.length && nameLineOf(box, art);
+        if (line) lines.set(line, (lines.get(line) || []).concat(list));
+      });
+      for (const [line, list] of lines) {
+        const v = list.join(" ");
+        if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
+      }
+    }
+  }
+  // 整頁檢查（update() 裡）：補上漏掉的、拿掉不再需要的（例如變成貼文頁的那則本身）
+  function hideMedia() {
+    const focal = focalId();
+    const boxes = new Set();
+    const emojis = new Map(); // User-Name → [圖示, …]
+    for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
+      if (focal && postId(art) === focal) continue;
+      scanArticle(art, (box, list) => {
+        boxes.add(box);
+        if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
+        const line = list.length && nameLineOf(box, art);
+        if (line) emojis.set(line, (emojis.get(line) || []).concat(list));
+      });
+    }
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
     for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
     for (const [line, list] of emojis) {
@@ -1726,7 +1762,14 @@
       update();
     }, 150);
   }
-  new MutationObserver(schedule).observe(document, { childList: true, subtree: true });
+  new MutationObserver((records) => {
+    try {
+      hideMediaNow(records);
+    } catch (err) {
+      console.error("[Doomn't] hideMediaNow", err);
+    }
+    schedule();
+  }).observe(document, { childList: true, subtree: true });
   // 站內換頁（網址變了）、點分頁（aria-selected 變了不會有 childList 變動）、回到前景、視窗大小改變
   let lastHref = location.href;
   setInterval(() => {

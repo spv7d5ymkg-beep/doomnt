@@ -475,12 +475,6 @@ html.xc-modal #xc-more-top {
 [data-xc-media] {
   display: none !important;
 }
-/* 同樣的範圍先用 CSS 藏：等 content.js 標記的話，貼文會先帶著圖片畫出來再變矮，X 重新排位置，畫面會跳（2026-12-02 量到）。
-   「含有圖片、但不含文字／作者／按鈕列」的每一層都藏（最外面那層藏了，裡面的也就看不到）；貼文頁那則本身（tabindex="-1"）除外 */
-article[data-testid="tweet"]:not([tabindex="-1"]) div:has([data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"], [data-testid="card.layoutLarge.media"]):not(:has([data-testid="tweetText"], [data-testid="User-Name"], [role="group"])),
-article[data-testid="tweet"]:not([tabindex="-1"]) [data-testid="card.layoutSmall.media"] {
-  display: none !important;
-}
 [data-xc-emoji]::after {
   content: attr(data-xc-emoji);
   flex-shrink: 0;
