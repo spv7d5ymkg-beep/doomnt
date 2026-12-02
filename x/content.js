@@ -561,7 +561,8 @@
   //   - X 自己的「下一頁」請求由 x/hook.js 擋住（setBlock），藏起來的清單不會一直在背景載入。
   const FETCH_COUNT = 40; // 每次跟 X 要幾則（X 自己也是 40，實際回來大約 30 則）
   const FETCH_TIMEOUT_MS = 20000;
-  const FEED_WAIT_MS = 6000; // 等 X 第一批資料最多這麼久，等不到就照常顯示 X 原本的清單
+  const FEED_WAIT_MS = 6000;
+  const PAGE_WAIT_MS = 8000; // 等 X 自己發下一頁的請求最多這麼久 // 等 X 第一批資料最多這麼久，等不到就照常顯示 X 原本的清單
   const STALE_MS = 10 * 60 * 1000; // 算額度的地方：新的一輪開始時，這麼久以前拿的資料不直接用，改成按鈕「載入新貼文」
   const pendingFetch = new Map();
   let fetchSeq = 0;
@@ -834,8 +835,22 @@
     v.showOlder = false;
     v.fallback = false;
   }
+  // X 自己要過的下一頁：請求的 cursor → 內容（x/hook.js 放行的、或是開始扣住之前 X 自己先要的）
+  const xPages = new Map();
+  const waitingPage = new Map(); // cursor → 等它的 resolve
   function onXResponse(d) {
-    if (!d.json || (d.vars && d.vars.cursor)) return; // X 自己的下一頁（應該被擋了）不用
+    if (!d.json) return;
+    if (d.vars && d.vars.cursor) {
+      const parsedPage = parseTimeline(d.json);
+      xPages.set(d.vars.cursor, parsedPage);
+      if (xPages.size > 40) xPages.delete(xPages.keys().next().value);
+      const w = waitingPage.get(d.vars.cursor);
+      if (w) {
+        waitingPage.delete(d.vars.cursor);
+        w(parsedPage);
+      }
+      return;
+    }
     const parsed = parseTimeline(d.json);
     if (!parsed.posts.length) return; // Explore 的新聞列表等，沒有貼文
     xResps.push({ op: d.op, vars: d.vars || {}, req: d.req, parsed });
@@ -855,25 +870,46 @@
     }
     return false;
   }
+  // 下一頁：請 x/hook.js 把 X 自己扣住的那個請求放行（cursor 要對得上），等它回來
+  function xPage(cursor) {
+    if (xPages.has(cursor)) return Promise.resolve(xPages.get(cursor));
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        waitingPage.delete(cursor);
+        resolve(null);
+      }, PAGE_WAIT_MS);
+      waitingPage.set(cursor, (p) => {
+        clearTimeout(timer);
+        resolve(p);
+      });
+      window.postMessage({ dx: "release", cursor }, location.origin);
+    });
+  }
   async function fetchMore(v, fresh) {
     if (v.fetching || !v.req) return;
     v.fetching = true;
     schedule();
-    const res = await bridgeFetch(v.req, fresh ? null : v.cursor);
+    let parsed = null;
+    // 下一頁：先用 X 自己的請求；X 一直沒發（例如藏起來的清單沒有再要），才照樣板自己發一次
+    if (!fresh && v.cursor) parsed = await xPage(v.cursor);
+    if (!parsed) {
+      const res = await bridgeFetch(v.req, fresh ? null : v.cursor);
+      if (res && res.status === 200 && res.json) parsed = parseTimeline(res.json);
+    }
     v.fetching = false;
-    if (!res || res.status !== 200 || !res.json) {
+    if (!parsed) {
       v.failed++;
       schedule();
       return;
     }
     v.failed = 0;
-    const parsed = parseTimeline(res.json);
     if (fresh) setItems(v, parsed, v.req);
     else {
       const added = addItems(v, parsed.posts);
       v.cursor = parsed.bottom;
-      // 沒有下一頁，或是連續拿不到新的貼文：到底了
-      if (!parsed.bottom || !added) v.done = true;
+      // 沒有下一頁，或是連續 3 次拿不到新的貼文（為你推薦偶爾整批都是重複的）：到底了
+      v.empty = added ? 0 : (v.empty || 0) + 1;
+      if (!parsed.bottom || v.empty >= 3) v.done = true;
     }
     schedule();
   }
@@ -1088,6 +1124,17 @@
     }
     return block;
   }
+  let userScrolled = 0;
+  for (const ev of ["wheel", "touchmove", "keydown"]) window.addEventListener(ev, () => (userScrolled = Date.now()), { passive: true, capture: true });
+  function restoreScroll(y) {
+    const start = Date.now();
+    for (const ms of [0, 100, 300, 600, 1000, 1500]) {
+      setTimeout(() => {
+        if (userScrolled > start) return;
+        if (Math.abs(window.scrollY - y) > 20) window.scrollTo(0, y);
+      }, ms);
+    }
+  }
   function renderFeed() {
     const info = viewInfo();
     const section = info ? (info.kind === "story" ? storySection() : timelineSection()) : null;
@@ -1149,7 +1196,7 @@
     if (enough) countShown(v, shownList.slice(0, need));
 
     // 有變才重畫（畫面上的東西不會一直被換掉）
-    const state = [v.key, v.page, enough, v.failed, stale, atCap && lastPage, caughtUp && lastPage, lastPage, !!v.req, doomntI18n.lang].join("|");
+    const state = [v.key, v.page, enough, v.failed, stale, atCap && lastPage, caughtUp && lastPage, lastPage, !!v.req, !!budget, doomntI18n.lang].join("|");
     const sig = state + "|" + pageItems.map((p) => p.id).join(",");
     if (sig !== feedSig) {
       feedSig = sig;
@@ -1158,7 +1205,7 @@
       else if (!enough) parts.push(feedMessage(v.failed ? t("xFeedFailed") : t("xFeedLoading")));
       else if (!pageItems.length && !(atCap && lastPage) && !(caughtUp && lastPage)) parts.push(feedMessage(v.failed >= 3 ? t("xFeedFailed") : t("xFeedEmpty")));
       // 第 1 頁最上面：不算額度的地方可以重新載入最新的貼文（取代 X 的「顯示 N 則新貼文」）
-      if (enough && v.page === 0 && !v.budgetKey && v.req)
+      if (enough && v.page === 0 && !(v.budgetKey && budget) && v.req)
         parts.unshift(feedMessage("", t("xFeedNewest"), () => fetchMore(v, true)));
       const cards = pageItems.map(postCard);
       parts.push(...cards);
@@ -1185,13 +1232,10 @@
       if (enough && (v.page > 0 || !lastPage)) parts.push(pagerEl(v, lastPage));
       feedEl.replaceChildren(...parts);
       observeCards(v.kind === "following" ? cards : []);
-      // 從貼文回來：捲回原本的位置（X 自己也會捲一次，晚一點再捲一次）
-      if (v.scrollY != null && enough) {
-        const y = v.scrollY;
-        v.scrollY = null;
-        window.scrollTo(0, y);
-        setTimeout(() => window.scrollTo(0, y), 300);
-      }
+      // 從貼文回來：捲回原本的位置。X 自己會把捲動位置設回它記的（藏起來的清單的）位置，而且時間不一定，
+      // 所以在 1.5 秒內多捲幾次；使用者自己動了就停（2026-12-02：只捲一次的話會被 X 捲回最上面）
+      if (v.scrollY != null && enough) restoreScroll(v.scrollY);
+      v.scrollY = null;
     }
     shownKey = v.key;
     // 額度用完的畫面：倒數每秒更新（不用重畫整個清單）

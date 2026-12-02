@@ -5,9 +5,11 @@
 //      用 window.postMessage 交給 x/content.js（{ dx: "resp" }）。
 //   2. x/content.js 要下一頁時（{ dx: "fetch", req, cursor }）：照 X 自己的樣板、只換掉 cursor 再發一次，回傳 { dx: "fetched" }。
 //      用的是使用者自己登入的 X（同一個網站、同樣的 cookie），只讀不寫。
-//   3. 擋住 X 自己的「下一頁」：X 原本的清單藏起來以後還是會一直往下載入（2026-12-02 量：9 秒 4 次）。
-//      x/content.js 說要擋（{ dx: "block", on: true }）時，X 自己發的、帶 cursor 的時間軸請求不送出（一直停在「等待中」，X 就不會再要）。
-//      第一批（沒有 cursor）照常送出，Doomn't 就是拿它來畫第一頁。
+//   3. 扣住 X 自己的「下一頁」：X 原本的清單藏起來以後還是會一直往下載入（2026-12-02 量：9 秒 4 次）。
+//      x/content.js 說要扣（{ dx: "block", on: true }）時，X 自己發的、帶 cursor 的時間軸請求先不送出、存起來；
+//      x/content.js 要下一頁時（{ dx: "release", cursor }）才把 cursor 對得上的那一個送出去，回應照樣交給 X 和 x/content.js。
+//      這樣請求是 X 自己做的（帶 X 自己算的 x-client-transaction-id）：搜尋等請求照樣板重發會被 X 拒絕（404），X 自己發的才會過。
+//      第一批（沒有 cursor）照常送出，Doomn't 就是拿它來畫第一頁。不扣了（{ on: false }）就把存著的全部送出。
 // x/content.js 還沒準備好之前收到的回應先存著（最多 20 個），收到 { dx: "hello" } 再一起送過去。
 (function () {
   if (window.__doomntXHook) return;
@@ -18,7 +20,10 @@
   const origOpen = P.open;
   const origSetHeader = P.setRequestHeader;
   const origSend = P.send;
+  const origAbort = P.abort;
   let blockOn = false;
+  const parked = []; // 扣住的 X 自己的下一頁：{ xhr, body, cursor }
+  const wanted = new Set(); // x/content.js 要了、但 X 還沒發的 cursor：X 一發就直接送出
   let ready = false;
   const buffer = [];
 
@@ -58,8 +63,6 @@
     const op = d && !this.__dxOwn ? opOf(d.u) : null;
     if (op && TIMELINE_OP.test(op)) {
       const vars = varsOf(d.u, body);
-      // 擋：X 自己的下一頁（帶 cursor）。不呼叫 send，這個請求就一直沒有結果
-      if (blockOn && vars.cursor) return;
       this.addEventListener("load", () => {
         if (this.status !== 200) return;
         const text = this.responseText || "";
@@ -72,9 +75,39 @@
         }
         post({ dx: "resp", op, vars, req: { m: d.m, u: d.u, h: d.h, b: typeof body === "string" ? body : null }, json });
       });
+      // 扣住：X 自己的下一頁（帶 cursor），等 x/content.js 要了再送
+      if (blockOn && vars.cursor) {
+        if (wanted.has(vars.cursor)) wanted.delete(vars.cursor);
+        else {
+          parked.push({ xhr: this, body, cursor: vars.cursor });
+          if (parked.length > 20) parked.shift();
+          return;
+        }
+      }
     }
     return origSend.apply(this, arguments);
   };
+  // X 自己取消的請求（換頁面等）：不用再存著
+  P.abort = function () {
+    const i = parked.findIndex((p) => p.xhr === this);
+    if (i >= 0) parked.splice(i, 1);
+    return origAbort.apply(this, arguments);
+  };
+  function release(cursor) {
+    const i = parked.findIndex((p) => p.cursor === cursor);
+    if (i < 0) {
+      wanted.add(cursor);
+      return;
+    }
+    const p = parked.splice(i, 1)[0];
+    origSend.call(p.xhr, p.body);
+  }
+  function releaseAll() {
+    while (parked.length) {
+      const p = parked.shift();
+      origSend.call(p.xhr, p.body);
+    }
+  }
 
   // 照樣板再發一次，只換 cursor（null = 第一批）和每次幾則
   function refetch(id, req, cursor, count) {
@@ -124,7 +157,10 @@
     if (d.dx === "hello") {
       ready = true;
       while (buffer.length) window.postMessage(buffer.shift(), location.origin);
-    } else if (d.dx === "block") blockOn = !!d.on;
+    } else if (d.dx === "block") {
+      blockOn = !!d.on;
+      if (!blockOn) releaseAll();
+    } else if (d.dx === "release" && typeof d.cursor === "string") release(d.cursor);
     else if (d.dx === "fetch" && d.req && typeof d.req.u === "string") {
       // 只代發 X 自己網站的 GraphQL 請求
       let u;
