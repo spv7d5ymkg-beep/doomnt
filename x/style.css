@@ -1,6 +1,6 @@
 /* X（x.com）：class 由 x/content.js 加在 <html> 上
    xc-home：在 /home；xc-tab-foryou／xc-tab-following／xc-tab-list／xc-tab-curated：首頁目前選的分頁；
-   xc-trend：趨勢的貼文頁；xc-story：新聞故事頁；xc-explore：Explore；xc-blocked：共用額度用完；
+   xc-trend：趨勢的貼文頁；xc-story：新聞故事頁；xc-explore：Explore；xc-feed-on：正在顯示 Doomn't 自己的貼文清單；
    xc-nolimit：工具列小視窗把「貼文額度」關掉了（X 自己的「顯示 N 則新貼文」按鈕照常顯示）
    顏色：--xc-fg、--xc-bg 是 X 目前主題的前景、背景色（content.js 從 <body> 讀來），灰色是 X 自己的次要文字色 */
 
@@ -17,35 +17,170 @@ html.xc-story-capped [data-xc-story] > :not(:first-child):not(.xc-own) {
   overflow: clip !important;
   visibility: hidden !important;
 }
-/* ========== 共用額度：第 50 則以後不顯示（content.js 的 limitFeed） ========== */
-/* 清單在第一則「這一輪沒算過」的貼文那裡切掉（[data-xc-cut]），那一格（[data-xc-limit]）換成
-   這一輪看過、但現在不在清單上的貼文副本（.xc-read）和「這一輪看完了」（#xc-block） */
-[data-xc-limit] > :not(.xc-own) {
+/* ========== 自己的貼文清單（content.js 的 renderFeed） ========== */
+/* X 原本的清單（section）整個藏起來，改顯示 Doomn't 自己畫的 #xc-feed。X 的清單藏起來後會一直想往下載入，由 x/hook.js 擋住 */
+[data-xc-xlist] {
   display: none !important;
 }
-/* 額度用完時，還沒被 content.js 判斷過的格子先不顯示（保留高度，不用 display: none），不讓沒算過的新貼文先閃一下。
-   首頁：為你推薦、X 策劃的主題時間軸，還沒認出分頁之前也一樣；「追蹤中」和自己的列表照常顯示 */
-html.xc-home.xc-blocked:not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not([data-xc-ok]):not([data-xc-limit]),
-html.xc-trend.xc-blocked [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not([data-xc-ok]):not([data-xc-limit]),
-html.xc-story.xc-blocked [data-xc-story] section [data-testid="cellInnerDiv"]:not([data-xc-ok]):not([data-xc-limit]) {
+/* 整頁載入時，Doomn't 的清單出來之前（最多幾秒）先不顯示 X 的清單，不讓它閃一下 */
+html.xc-feed-wait [data-testid="primaryColumn"] section {
   visibility: hidden !important;
 }
-/* X 清單最上面那一格「顯示 N 則貼文」（cellInnerDiv 裡只有一個 button，沒有貼文、沒有任何 data-testid）：
-   按了會把清單換成一批新貼文，看過的全部不見。在算額度的首頁分頁藏起來（藏格子的內容，格子剩 0 高，只有一格不會讓 X 一直載入） */
-html.xc-home:not(.xc-nolimit):not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not(:has(article, [data-testid])):has(button[role="button"]) > * {
+/* X 上方的「顯示 N 則新貼文」浮動按鈕：按了是加到藏起來的 X 清單裡，沒有用；第 1 頁最上面有 Doomn't 自己的「顯示最新貼文」 */
+html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
   display: none !important;
 }
-/* X 上方的「顯示 N 則新貼文」浮動按鈕（頭像＋箭頭）：在算額度的首頁分頁一律藏起來，改用 Doomn't 自己的按鈕（content.js 的 renderMore）。
-   按了它會在最上面放一批新貼文；額度用完時它們都沒算過，清單從最上面切掉，看過的貼文全部不見 */
-html.xc-home:not(.xc-nolimit):not(.xc-tab-following):not(.xc-tab-list) [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
-  display: none !important;
+#xc-feed {
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--xc-fg, #0f1419);
+}
+.xc-post {
+  display: block;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(113, 118, 123, 0.3);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.xc-post:hover {
+  background: rgba(113, 118, 123, 0.06);
+}
+/* 「追蹤中」：仍要顯示較舊的貼文時，紅線畫在第一則上次看過的貼文上方 */
+.xc-post-line,
+.xc-feed-line {
+  border-top: 2px solid #f4212e;
+}
+.xc-post-social {
+  margin: 0 0 4px 52px;
+  color: rgb(113, 118, 123);
+  font-size: 13px;
+  font-weight: 700;
+}
+.xc-post-row {
+  display: flex;
+  gap: 12px;
+}
+.xc-post-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(113, 118, 123, 0.3);
+  object-fit: cover;
+}
+.xc-post-body {
+  flex: 1;
+  min-width: 0;
+}
+.xc-post-head {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.xc-post-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+.xc-post-meta {
+  overflow: hidden;
+  color: rgb(113, 118, 123);
+  text-overflow: ellipsis;
+}
+.xc-post-emoji {
+  flex: none;
+  margin-left: 2px;
+  color: rgb(113, 118, 123);
+  font-size: 14px;
+}
+.xc-post-text {
+  margin-top: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.xc-post-quote {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid rgba(113, 118, 123, 0.4);
+  border-radius: 12px;
+}
+.xc-post-quote .xc-post-head {
+  font-size: 14px;
+}
+.xc-post-counts {
+  display: flex;
+  gap: 32px;
+  margin-top: 8px;
+  color: rgb(113, 118, 123);
+  font-size: 13px;
+}
+.xc-post-counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 48px;
+}
+.xc-post-counts svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 載入中、沒有貼文、「顯示最新貼文」、「載入 N 則新貼文」 */
+.xc-feed-msg {
+  padding: 24px 16px;
+  border-bottom: 1px solid rgba(113, 118, 123, 0.3);
+  color: rgb(113, 118, 123);
+  text-align: center;
+}
+.xc-feed-msg:empty,
+.xc-feed-msg > div:empty {
+  display: none;
+}
+.xc-feed-msg:has(> div:empty) {
+  padding: 12px 16px;
+}
+.xc-feed-msg button {
+  margin-top: 8px;
+  padding: 6px 16px;
+  border: 1px solid rgba(113, 118, 123, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(29, 155, 240);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.xc-feed-msg:has(> div:empty) button {
+  margin-top: 0;
+}
+.xc-feed-msg button:hover {
+  background: rgba(29, 155, 240, 0.1);
+}
+html.xc-classic .xc-post,
+html.xc-classic .xc-post-quote,
+html.xc-classic .xc-feed-msg {
+  border-color: rgb(56, 68, 77);
+}
+html.xc-classic .xc-post-social,
+html.xc-classic .xc-post-meta,
+html.xc-classic .xc-post-emoji,
+html.xc-classic .xc-post-counts,
+html.xc-classic .xc-feed-msg {
+  color: rgb(136, 153, 166);
+}
+html.xc-classic .xc-feed-msg button {
+  color: rgb(29, 161, 242);
 }
 #xc-block,
 #xc-news-block {
   padding: 64px 24px;
-}
-[data-xc-limit] #xc-block {
-  padding: 40px 24px 56px;
 }
 #xc-block .xc-card,
 #xc-news-block .xc-card,
@@ -102,17 +237,6 @@ html.xc-classic #xc-block .xc-link {
 }
 
 /* ========== 「追蹤中」：紅線與「你已經看完了」 ========== */
-/* 紅線：畫在第一則上次看過的貼文上方 */
-[data-xc-line]::before {
-  content: "";
-  display: block;
-  height: 2px;
-  background: #f4212e;
-}
-/* 紅線以下：那一格的貼文換成訊息；容器高度裁到這一格為止（後面的貼文都被切掉） */
-[data-xc-line].xc-cut > :not(.xc-caughtup) {
-  display: none !important;
-}
 .xc-caughtup {
   padding: 40px 24px 56px;
   cursor: default;
@@ -261,28 +385,7 @@ html.xc-classic .xc-show-posts > button {
   border-color: rgb(56, 68, 77);
 }
 
-/* ========== 「50 則新貼文 H:MM:SS 後開放」／「載入 50 則新貼文」 ========== */
-/* 動態最上面的浮動按鈕（位置由 content.js 設定） */
-#xc-more-top {
-  position: fixed;
-  z-index: 10;
-  display: none;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(29, 155, 240);
-  color: #fff;
-  font: 700 14px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
-  cursor: pointer;
-}
-#xc-more-top.xc-show {
-  display: block;
-}
-html.xc-classic #xc-more-top {
-  background: rgb(29, 161, 242);
-}
+/* ========== 額度用完的畫面 ========== */
 /* 清單底部「這一輪看完了」裡的同一顆按鈕（冷卻中，按不下去） */
 #xc-block .xc-more {
   margin-top: 20px;
@@ -294,173 +397,12 @@ html.xc-classic #xc-more-top {
   font: 700 14px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
   font-variant-numeric: tabular-nums;
 }
-#xc-more-top:disabled,
 #xc-block .xc-more:disabled {
   cursor: default;
 }
-#xc-more-top:disabled {
-  background: rgb(113, 118, 123);
-}
-html.xc-classic #xc-more-top:disabled {
-  background: rgb(56, 68, 77);
-}
-
-/* ========== 這一輪看過的貼文副本（content.js 的 renderRead） ========== */
-/* 樣子仿照 X 的貼文：頭像、名稱、時間、內文、圖片、連結預覽、引用的貼文；整張卡片連到原本的貼文頁 */
-.xc-read {
-  font: 400 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
-  color: var(--xc-fg, #0f1419);
-}
-.xc-read-title {
-  padding: 12px 16px;
-  border-bottom: 1px solid rgba(113, 118, 123, 0.3);
-  color: rgb(113, 118, 123);
-  font-size: 13px;
-  font-weight: 700;
-}
-.xc-read-post {
-  display: block;
-  padding: 12px 16px;
-  border-bottom: 1px solid rgba(113, 118, 123, 0.3);
-  color: inherit;
-  text-decoration: none;
-}
-.xc-read-post:hover {
-  background: rgba(113, 118, 123, 0.06);
-}
-.xc-read-social {
-  margin: 0 0 4px 52px;
-  color: rgb(113, 118, 123);
-  font-size: 13px;
-  font-weight: 700;
-}
-.xc-read-row {
-  display: flex;
-  gap: 12px;
-}
-.xc-read-avatar {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  object-fit: cover;
-  background: rgba(113, 118, 123, 0.2);
-}
-.xc-read-body {
-  flex: 1;
-  min-width: 0;
-}
-.xc-read-head {
-  display: flex;
-  gap: 4px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.xc-read-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 700;
-}
-.xc-read-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: rgb(113, 118, 123);
-}
-.xc-read-text {
-  margin-top: 2px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.xc-read-media {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  margin-top: 12px;
-  overflow: hidden;
-  border: 1px solid rgba(113, 118, 123, 0.3);
-  border-radius: 16px;
-}
-.xc-read-media.xc-n1 {
-  grid-template-columns: 1fr;
-}
-.xc-read-media img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-height: 510px;
-  object-fit: cover;
-}
-.xc-read-media:not(.xc-n1) img {
-  aspect-ratio: 1;
-}
-.xc-read-play {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 56px;
-  height: 56px;
-  margin: -28px 0 0 -28px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.55);
-}
-/* 白色三角形（用邊框畫） */
-.xc-read-play::after {
-  content: "";
-  position: absolute;
-  top: 18px;
-  left: 22px;
-  border-style: solid;
-  border-width: 10px 0 10px 16px;
-  border-color: transparent transparent transparent #fff;
-}
-.xc-read-card,
-.xc-read-quote {
-  margin-top: 12px;
-  overflow: hidden;
-  border: 1px solid rgba(113, 118, 123, 0.3);
-  border-radius: 16px;
-}
-.xc-read-card img {
-  display: block;
-  width: 100%;
-  max-height: 300px;
-  object-fit: cover;
-}
-.xc-read-card-title {
-  padding: 8px 12px;
-  color: rgb(113, 118, 123);
-  font-size: 14px;
-}
-.xc-read-quote {
-  padding: 10px 12px;
-  font-size: 14px;
-}
-.xc-read-quote-img {
-  display: block;
-  width: 100%;
-  max-height: 300px;
-  margin-top: 8px;
-  border-radius: 12px;
-  object-fit: cover;
-}
-html.xc-classic .xc-read-title,
-html.xc-classic .xc-read-post,
-html.xc-classic .xc-read-media,
-html.xc-classic .xc-read-card,
-html.xc-classic .xc-read-quote {
-  border-color: rgb(56, 68, 77);
-}
-html.xc-classic .xc-read-title,
-html.xc-classic .xc-read-social,
-html.xc-classic .xc-read-meta,
-html.xc-classic .xc-read-card-title {
-  color: rgb(136, 153, 166);
-}
 
 /* 對話框（發文、看圖）開著時，自己的浮動元素不要蓋在對話框上面 */
-html.xc-modal #xc-counter,
-html.xc-modal #xc-more-top {
+html.xc-modal #xc-counter {
   display: none !important;
 }
 
@@ -484,16 +426,7 @@ html.xc-modal #xc-more-top {
   white-space: nowrap;
 }
 
-/* ========== 貼文清單分頁（content.js 的 renderPages） ========== */
-/* 第 2 頁以後：清單往上移到這一頁開始的位置，移上去的部分切掉（下面的界線是 [data-xc-cut]） */
-[data-xc-page] {
-  margin-top: calc(-1 * var(--xc-page-top)) !important;
-  clip-path: inset(var(--xc-page-top) 0 0 0);
-}
-/* 換頁後還沒對準這一頁的第一則之前（最多 1.5 秒）先不顯示 */
-[data-xc-settling] {
-  visibility: hidden !important;
-}
+/* ========== 分頁按鈕（content.js 的 pagerEl） ========== */
 #xc-pager {
   display: flex;
   align-items: center;
@@ -503,9 +436,6 @@ html.xc-modal #xc-more-top {
   border-top: 1px solid rgba(113, 118, 123, 0.3);
   color: rgb(113, 118, 123);
   font: 400 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
-}
-#xc-pager[hidden] {
-  display: none;
 }
 #xc-pager button {
   padding: 8px 18px;

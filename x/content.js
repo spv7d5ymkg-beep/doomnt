@@ -92,7 +92,7 @@
       else localStorage.setItem(LOCAL_NO_LIMITS, "1");
     } catch {}
     setClass(root, "xc-nolimit", !on);
-    if (!on) root.classList.remove("xc-blocked", "xc-news-full");
+    if (!on) root.classList.remove("xc-news-full");
   }
   let limits = { foryou: FORYOU_BUDGET, topic: TOPIC_BUDGET, news: NEWS_BUDGET };
   function normLimits(l) {
@@ -149,7 +149,6 @@
   }
   // 整頁載入時：首頁預設通常是「為你推薦」，它在冷卻中就先上鎖
   try {
-    if (limitsOn && +(JSON.parse(localStorage.getItem(LOCAL_LOCK) || "{}").foryou || 0) > Date.now()) root.classList.add("xc-blocked");
     localStorage.removeItem("doomntXLockedUntil"); // 舊版的鍵
   } catch {}
 
@@ -261,6 +260,7 @@
       }
       if (changes.xPageSize) {
         pageSize = normPageSize(changes.xPageSize.newValue);
+        feedSig = "";
         update();
       }
       if (changes.xLimitsOn) {
@@ -274,7 +274,8 @@
       }
       if (changes.xRead && !readDirty) {
         readPosts = normRead(changes.xRead.newValue);
-        readVersion++;
+        feedSig = "";
+        update();
       }
       if (changes.xFollowing && !followingDirty) following = normFollowing(changes.xFollowing.newValue);
     });
@@ -391,12 +392,9 @@
     return null;
   }
 
-  // ---------- 「追蹤中」看到一則貼文：至少一半在畫面裡、停留 1 秒（紅線用） ----------
-  // 共用額度不用這個：額度是「載入」幾則就算幾則（見 limitFeed），快速滑過去也逃不掉
+  // ---------- 「追蹤中」看到一則貼文：Doomn't 自己的卡片至少一半在畫面裡、停留 1 秒（紅線用） ----------
   // 很長的貼文（超過兩個畫面高）永遠到不了 50%，所以「佔了半個畫面以上」也算。
-  // X 的時間軸是虛擬清單，捲動時貼文元素會被拿掉再放回來：
-  //   新的 article 才 observe（observed 記著），每次掃描時把已經不在頁面上的 unobserve，不會越積越多。
-  const observed = new Map(); // article → 停留計時器（0 = 目前沒有在畫面裡）
+  const observed = new Map(); // 卡片 → 停留計時器（0 = 目前沒有在畫面裡）
   const io = new IntersectionObserver(onIntersect, {
     threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
   });
@@ -417,11 +415,9 @@
   }
   function dwelled(el) {
     observed.set(el, 0);
-    // 停留期間被拿掉、分頁切到背景、換了分頁或頁面、上面開著對話框：不算
+    // 停留期間被拿掉、分頁切到背景、上面開著對話框：不算
     if (!el.isConnected || document.visibilityState !== "visible" || modalOpen()) return;
-    const id = postId(el);
-    if (!id) return;
-    if (currentSurface() === "following") markFollowingSeen(id, Date.now());
+    if (el.dataset.id && el.closest("[data-xc-following]")) markFollowingSeen(el.dataset.id, Date.now());
   }
   function markFollowingSeen(id, now) {
     if (!following) return;
@@ -433,56 +429,65 @@
     }
     saveFollowingSoon();
   }
-  function observeArticles(section) {
+  // 「追蹤中」的卡片才需要看
+  function observeCards(cards) {
     for (const [el, timer] of observed) {
-      if (el.isConnected && section && section.contains(el)) continue;
+      if (el.isConnected && cards.includes(el)) continue;
       clearTimeout(timer);
       io.unobserve(el);
       observed.delete(el);
     }
-    if (!section) return;
-    for (const el of section.querySelectorAll('[data-testid="cellInnerDiv"] article[data-testid="tweet"]')) {
+    for (const el of cards) {
       if (observed.has(el)) continue;
       observed.set(el, 0);
       io.observe(el);
     }
   }
 
-  // ---------- 算額度的地方：載入就算、第 BUDGET 則以後不顯示 ----------
-  // 2026-11-28 改：原本是「一半在畫面裡、停留 1 秒」才算，但快速往下滑時每一則都停不到 1 秒，44 則只算了 2 則，額度等於沒用。
-  // 現在：動態「載入」的貼文就算看過（由上往下，每一則第一次出現在清單裡時算一次）。
-  //   - 這一輪算過的照常顯示，往回捲也看得到。
-  //   - 額度用完後，清單在第一則「沒算過」的貼文那裡切掉（跟紅線一樣的裁切），那一格換成「這一輪看完了」；
-  //     不能一則一則藏：藏掉的格子高度變 0，X 會一直載入（見 style.css 的說明）。
-  //   - 推廣貼文、推薦追蹤等沒有 ID 的格子不算也不擋。
-  // ---------- 這一輪看過的貼文的副本（chrome.storage.local 的 xRead） ----------
-  // X 的「為你推薦」每次重新整理都給一批新的貼文，看過的不會再出現；額度用完、清單被切掉時，
-  // 要讓這一輪看過的照樣讀得到，只能自己存一份：每算一則就把內容存下來（作者、頭像、時間、文字、圖片、影片封面、連結預覽、引用的貼文），
-  // 在切掉的那一格依原本的順序畫出來（renderRead）。新的一輪開始（算第 1 則時）就清掉。只存文字和圖片網址，50 則大約 100 KB。
-  let readPosts = []; // [{ id, name, handle, avatar, time, text, social, photos: [], video, card: {img, href, title}, quote: {...} }]
+  // ---------- 這一輪看過的貼文（chrome.storage.local 的 xRead） ----------
+  //   xRead = { posts: [貼文（格式同 tweetToPost）+ src: 來源（foryou、topic:…、trend:…、story:…）] }
+  // 算額度的地方，算過的貼文都存一份：重新整理、隔天再打開時，這一輪看過的照樣列在清單上（X 每次給的都是新的一批）。
+  // 新的一輪開始（算第 1 則時）就清掉那一份額度的。同一則在不同來源各存一份（只看 ID 會把其中一邊弄丟）。
+  let readPosts = [];
   let readDirty = false;
   let readTimer = 0;
-  // 副本用「來源 + ID」分辨：同一則貼文可能在為你推薦和某個主題都看到，兩邊各有一份（只看 ID 去重複會把其中一邊弄丟，2026-11-28 少了 11 則）
   const srcOf = (p) => p.src || "foryou";
-  const copyKey = (src, id) => src + "|" + id;
-  const findCopy = (src, id) => readPosts.find((p) => p.id === id && srcOf(p) === src);
-  // 讀進來時去掉重複的（同一個來源的同一則留內容比較完整的那一份；thinCopy 在下面定義，呼叫時已經有了）
+  // 舊版（2.49～2.56）的副本格式也讀得懂：photos 是網址陣列、video 是封面網址、card 是連結卡片
+  function normPost(p) {
+    if (!p || !p.id) return null;
+    const count = (x) => (Array.isArray(x) ? x.length : +x || 0);
+    const q = p.quote;
+    return {
+      id: String(p.id),
+      handle: p.handle || "",
+      name: p.name || p.handle || "",
+      avatar: p.avatar || "",
+      time: p.time || "",
+      social: p.social || "",
+      text: p.text || "",
+      photos: count(p.photos),
+      video: !!p.video,
+      link: !!(p.link || (p.card && (p.card.img || p.card.title || p.card.href))),
+      poll: !!p.poll,
+      quote: q ? { name: q.name || "", handle: q.handle || "", text: q.text || "", photos: q.photo ? 1 : count(q.photos), video: !!q.video, link: !!q.link } : null,
+      counts: p.counts && typeof p.counts === "object" ? p.counts : null,
+      src: p.src,
+    };
+  }
   function normRead(r) {
-    const list = r && Array.isArray(r.posts) ? r.posts.filter((p) => p && p.id) : [];
     const out = [];
-    const at = new Map();
-    for (const p of list) {
-      const k = copyKey(srcOf(p), p.id);
-      if (!at.has(k)) {
-        at.set(k, out.length);
-        out.push(p);
-      } else if (thinCopy(out[at.get(k)]) && !thinCopy(p)) out[at.get(k)] = p;
+    const seen = new Set();
+    for (const raw of r && Array.isArray(r.posts) ? r.posts : []) {
+      const p = normPost(raw);
+      if (!p) continue;
+      const k = srcOf(p) + "|" + p.id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(p);
     }
     return out;
   }
-  let readVersion = 0; // 副本內容改過就加一（補齊只改內容、不改 ID，卡片也要重畫）
   function saveReadSoon() {
-    readVersion++;
     readDirty = true;
     if (readTimer) return;
     readTimer = setTimeout(() => {
@@ -493,375 +498,13 @@
   }
   // 一則貼文裡「它自己的」部分（不在引用的貼文 div[role="link"] 裡）
   const own = (art, sel) => [...art.querySelectorAll(sel)].filter((el) => !el.closest('div[role="link"]'));
-  function copyPost(art, id) {
-    const un = own(art, '[data-testid="User-Name"]')[0];
-    const nameLink = un && un.querySelector('a[href^="/"]');
-    const handle = nameLink ? nameLink.getAttribute("href").slice(1).split("/")[0] : "";
-    const img = (el) => (el && el.getAttribute("src")) || "";
-    const text = own(art, '[data-testid="tweetText"]')[0];
-    const social = art.querySelector('[data-testid="socialContext"]');
-    const video = own(art, '[data-testid="videoComponent"], [data-testid="videoPlayer"]')[0];
-    const card = own(art, '[data-testid="card.wrapper"]')[0];
-    const quoteName = [...art.querySelectorAll('div[role="link"] [data-testid="User-Name"]')][0];
-    const quote = quoteName && quoteName.closest('div[role="link"]');
-    const post = {
-      id,
-      handle,
-      name: nameLink ? nameLink.innerText.trim() : handle,
-      avatar: img(own(art, '[data-testid="Tweet-User-Avatar"] img')[0]),
-      time: (own(art, "time")[0] || {}).dateTime || "",
-      social: social ? social.innerText.trim() : "",
-      // textContent，不用 innerText：X 的 @提及包在區塊元素裡，innerText 會在前後斷行；貼文本身的換行是文字裡的 \n，照樣保留
-      text: text ? text.textContent : "",
-      photos: own(art, '[data-testid="tweetPhoto"] img').map(img).filter(Boolean).slice(0, 4),
-      video: video ? (video.querySelector("video") || {}).poster || img(video.querySelector("img")) : "",
-    };
-    if (card) {
-      const a = card.querySelector("a[href]");
-      post.card = {
-        img: img(card.querySelector("img")),
-        href: a ? a.getAttribute("href") : "",
-        title: [...card.querySelectorAll("span")].map((sp) => sp.textContent.trim()).filter(Boolean).slice(0, 2).join(" · "),
-      };
-    }
-    if (quote) {
-      const lines = quoteName.innerText.split("\n").map((x) => x.trim()).filter(Boolean);
-      const qt = quote.querySelector('[data-testid="tweetText"]');
-      post.quote = {
-        name: lines[0] || "",
-        handle: (lines.find((x) => x.startsWith("@")) || "").slice(1),
-        text: qt ? qt.textContent : "",
-        photo: img(quote.querySelector('[data-testid="tweetPhoto"] img')),
-      };
-    }
-    return post;
-  }
 
-  // 副本是空的（沒有文字也沒有任何媒體）：存的時候 X 還沒畫出影片封面或圖片（例如只有影片的貼文）
-  // 連結預覽要有圖或標題才算內容（存的時候預覽可能還沒畫出來，只有空的外框）
-  const thinCopy = (p) =>
-    !p.text && !(p.photos && p.photos.length) && !p.video && !(p.card && (p.card.img || p.card.title)) && !p.quote;
-
-  let limitId = null; // 目前切在哪一則（貼文 ID）
-  // 這一頁清單裡（切掉的地方以上）出現過的貼文：副本裡這些不用再畫一次（虛擬清單捲走的也算）
-  let liveIds = new Set();
-  let liveKey = "";
-  function limitFeed(section, counted) {
-    const key = pageUrl().pathname + "|" + sourceKey(currentSurface()); // 對話框開著時網址會變，用原本那一頁的（見 pageUrl）
-    if (key !== liveKey) {
-      liveKey = key;
-      liveIds = new Set();
-    }
-    if (!counted || !section || !budget) {
-      limitId = null;
-      // 額度剛關掉（或換到不算額度的地方）：上一次切掉的那一格還原
-      if (section) for (const cell of section.querySelectorAll("[data-xc-limit]")) cell.removeAttribute("data-xc-limit");
-      return null;
-    }
-    const now = Date.now();
-    const wasLocked = budget.lockedUntil;
-    budget = budgets[budgetKey] = normBudget(budget, now);
-    let changed = wasLocked !== budget.lockedUntil;
-    // 已經到上限卻還沒開始冷卻（例如滑桿調小了）：從現在開始冷卻，不然會一直卡在「到了上限、但不會重新開始」
-    if (budget.count >= cap() && !budget.lockedUntil) {
-      budget.lockedUntil = now + COOLDOWN_MS;
-      changed = true;
-    }
-    const cells = cellsInOrder(section);
-    const liveNow = []; // 這次檢查時切掉的地方以上的貼文
-    const prevLimit = limitId;
-    let cut = null;
-    for (const cell of cells) {
-      const art = cell.querySelector('article[data-testid="tweet"]');
-      const id = art && postId(art);
-      if (id && !budget.ids.includes(id)) {
-        if (locked() || budget.count >= cap()) {
-          cut = cell;
-          limitId = id;
-          break;
-        }
-        // 新的一輪：這一份額度上一輪的副本不要了（其他地方的留著）
-        if (budget.count === 0) readPosts = readPosts.filter((p) => keyOfSource(p.src) !== budgetKey);
-        try {
-          readPosts.push(Object.assign(copyPost(art, id), { src: sourceKey(currentSurface()) }));
-        } catch (err) {
-          console.error("[Doomn't] copyPost", err);
-        }
-        saveReadSoon();
-        budget.ids.push(id);
-        if (budget.ids.length > COUNTED_ID_CAP) budget.ids.splice(0, budget.ids.length - COUNTED_ID_CAP);
-        budget.count++;
-        budget.lastAt = now;
-        if (budget.count >= cap()) budget.lockedUntil = now + COOLDOWN_MS;
-        changed = true;
-      }
-      if (id) liveNow.push(id);
-      // 已經算過、但副本是空的或沒有頭像：貼文還在頁面上時重新抓一次。
-      // X 只在貼文接近畫面時才畫頭像、影片封面和圖片；畫面下方先載入（也先算進額度）的貼文，存的時候常常還沒有（2026-11-28：100 則裡 17 則沒頭像）
-      if (id && art && budget.ids.includes(id)) {
-        const here = sourceKey(currentSurface());
-        const i = readPosts.findIndex((p) => p.id === id && srcOf(p) === here);
-        if (i >= 0 && thinCopy(readPosts[i])) {
-          const again = copyPost(art, id);
-          if (!thinCopy(again)) {
-            readPosts[i] = Object.assign(again, { src: readPosts[i].src });
-            saveReadSoon();
-          }
-        } else if (i >= 0 && !readPosts[i].avatar) {
-          const img = own(art, '[data-testid="Tweet-User-Avatar"] img')[0];
-          const src = img && img.getAttribute("src");
-          if (src) {
-            readPosts[i].avatar = src;
-            saveReadSoon();
-          }
-        }
-      }
-      // 已經判斷過、可以顯示的格子（額度用完時，還沒判斷的格子先不顯示，見 style.css）
-      const ok = id || "-";
-      if (cell.getAttribute("data-xc-ok") !== ok) cell.setAttribute("data-xc-ok", ok);
-    }
-    if (!cut) limitId = null;
-    // 「這一頁清單裡出現過」：正常往下捲時累加（上面捲走、被虛擬清單拿掉的不要又變成卡片）；
-    // 切的位置變了（X 把清單整份換成新的一批）就重設成現在這些，不然換掉的貼文兩邊都看不到（2026-11-28：少了 11 則）
-    if (limitId !== prevLimit) liveIds = new Set(liveNow);
-    else for (const id of liveNow) liveIds.add(id);
-    for (const cell of cells) {
-      if (cell !== cut && cell.hasAttribute("data-xc-limit")) cell.removeAttribute("data-xc-limit");
-    }
-    if (cut) {
-      if (!cut.hasAttribute("data-xc-limit")) cut.setAttribute("data-xc-limit", "");
-      if (cut.hasAttribute("data-xc-ok")) cut.removeAttribute("data-xc-ok");
-      wantCut(cut.parentElement, cut);
-    }
-    if (changed) saveBudget();
-    return cut;
-  }
-
-  // 計數器放在 <body> 上；「這一輪看完了」放在被切掉的那一格裡
-  let counter = null;
-  let block = null;
-  function timeText(ms) {
-    return new Date(ms).toLocaleTimeString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-  }
-  function renderBudget(section, surf) {
-    const counted = BUDGET_SURFACES.has(surf) && (surf !== "story" || storyPostsShown);
-    const cut = limitFeed(section, counted);
-    const isLocked = locked();
-    // 計數器：首頁在上方分頁列的右端（「+」按鈕左邊）；其他頁面的分頁列排滿了，放在中間那欄的下方正中間
-    const showCounter = counted && !!budget && !isLocked && !!document.body;
-    if (showCounter && !counter) {
-      counter = document.createElement("div");
-      counter.id = "xc-counter";
-      counter.setAttribute("aria-live", "polite");
-      document.body.appendChild(counter);
-    }
-    if (counter) {
-      setClass(counter, "xc-show", showCounter);
-      if (showCounter) {
-        setText(counter, t("xCounter", { n: budget.count, max: cap() }));
-        const list = tabList();
-        const col = column();
-        let left = "", top = "";
-        // 首頁分頁列右端放得下才放那裡：釘選了分頁時最後一個分頁的名字會延伸到右端，計數器會壓到字（2026-11-27 量到）
-        let roomy = false;
-        if (isHome() && list) {
-          const r = list.getBoundingClientRect();
-          const x = r.right - counter.offsetWidth - 12;
-          // 分頁列放不下、可以左右捲動時（釘了很多分頁）一律放下面：捲到最後時右端是分頁和捲動箭頭（2026-11-28 蓋到「News」）。
-          // 放得下時，看最後一個分頁裡所有文字的最右端（主題分頁被選取時名稱前有圖示，第一個 span 不是文字）
-          const tabs = list.querySelectorAll('[role="tab"]');
-          const last = tabs[tabs.length - 1];
-          const textRight = last ? Math.max(0, ...[...last.querySelectorAll("span")].map((sp) => sp.getBoundingClientRect().right)) : 0;
-          roomy = list.scrollWidth <= list.clientWidth + 1 && textRight + 8 <= x;
-          if (roomy) {
-            left = Math.round(x) + "px";
-            top = Math.round(r.top + (r.height - counter.offsetHeight) / 2) + "px";
-          }
-        }
-        if (!roomy && col) {
-          const r = col.getBoundingClientRect();
-          left = Math.round(r.left + (r.width - counter.offsetWidth) / 2) + "px";
-          top = Math.round(window.innerHeight - counter.offsetHeight - 16) + "px";
-        }
-        if (counter.style.left !== left) counter.style.left = left;
-        if (counter.style.top !== top) counter.style.top = top;
-      }
-    }
-    renderRead(cut);
-    const where = cut;
-    if (where) {
-      if (!block) {
-        block = document.createElement("div");
-        block.id = "xc-block";
-        block.className = "xc-own";
-        block.innerHTML =
-          '<div class="xc-card"><div class="xc-title"></div><div class="xc-desc"></div>' +
-          '<button type="button" class="xc-more" disabled></button><br><a class="xc-link" href="/explore/tabs/news"></a></div>';
-        // 從這裡去看頭條：Explore 不用再按一次「顯示趨勢」（整頁載入後由 renderExplore 讀這個標記）
-        block.querySelector(".xc-link").addEventListener("click", () => {
-          try {
-            sessionStorage.setItem(OPEN_EXPLORE, "1");
-          } catch {}
-        });
-      }
-      if (block.parentElement !== where || block.nextSibling) where.appendChild(block);
-      setText(block.querySelector(".xc-title"), t("xBlockTitle"));
-      setText(block.querySelector(".xc-desc"), t("xBlockDesc", { max: cap(), time: timeText(budget.lockedUntil) }));
-      setText(block.querySelector(".xc-link"), t("xHeadlinesLink", { n: newsLeft() }));
-      // 清單底部的倒數按鈕：冷卻中按不下去；冷卻一結束，截斷就解開，往下滑會自然接著載入（這一格也就不見了）
-      setText(block.querySelector(".xc-more"), t("xMoreIn", { max: cap(), time: countdown(budget.lockedUntil) }));
-    } else if (block && block.parentElement) block.remove();
-    renderMore(surf);
-  }
-
-  // ---------- 在切掉的那一格畫出這一輪看過、但現在不在清單上的貼文 ----------
-  let readBox = null;
-  let readSig = "";
-  // 這一輪算過的貼文 ID（依順序）
-  function roundIds() {
-    return budget && budget.count > 0 ? budget.ids.slice(-budget.count) : [];
-  }
-  // 補齊：這一輪算過、但沒有副本的貼文（例如這個功能做好之前算的），請背景程式（background.js）用 ID 向 X 的嵌入服務查回內容
-  const backfillFailed = new Set(); // 這一頁已經查過的 ID（成功或失敗都只查一次）
-  let backfilling = false;
-  async function backfill(ids, src) {
-    if (backfilling || dead) return;
-    backfilling = true;
-    try {
-      for (const id of ids) {
-        const have = findCopy(src, id);
-        const need = !have || thinCopy(have) || !have.avatar;
-        if (!need || backfillFailed.has(copyKey(src, id))) continue;
-        const res = await new Promise((resolve) => {
-          try {
-            chrome.runtime.sendMessage({ type: "xTweet", id }, (r) => resolve(chrome.runtime.lastError ? null : r));
-          } catch {
-            resolve(null);
-          }
-        });
-        backfillFailed.add(copyKey(src, id)); // 每個來源的每一則只查一次（查回來也是空的，就不要一直查）
-        const post = res && res.ok && res.tweet ? Object.assign(postFromApi(id, res.tweet), { src }) : null;
-        if (post) {
-          // 空的副本：換成查回來的內容（保留社交標示，例如「某某轉推了」）。
-          // 等查詢的時候副本清單可能被整份換新（其他分頁或自己的寫入同步回來），所以在當下用來源 + ID 重新找位置
-          if (have) post.social = have.social || "";
-          const k = readPosts.findIndex((p) => p.id === id && srcOf(p) === src);
-          // 副本有內容、只是沒頭像：只補頭像，其他照舊
-          if (k >= 0 && !thinCopy(readPosts[k])) readPosts[k].avatar = readPosts[k].avatar || post.avatar;
-          else if (k >= 0) readPosts[k] = post;
-          else readPosts.push(post);
-          saveReadSoon();
-          update();
-        }
-      }
-    } finally {
-      backfilling = false;
-    }
-  }
-  // 嵌入服務的格式 → 副本的格式（同 copyPost）
-  function decode(html) {
-    return new DOMParser().parseFromString(html || "", "text/html").documentElement.textContent;
-  }
-  function apiText(j) {
-    const chars = Array.from(j.text || "");
-    const r = j.display_text_range || [0, chars.length];
-    return decode(chars.slice(r[0], r[1]).join(""));
-  }
-  function apiMedia(j) {
-    const media = j.mediaDetails || [];
-    return {
-      photos: media.filter((m) => m.type === "photo").map((m) => m.media_url_https).filter(Boolean).slice(0, 4),
-      video: (media.find((m) => m.type !== "photo") || {}).media_url_https || "",
-    };
-  }
-  function postFromApi(id, j) {
-    const u = j.user || {};
-    const m = apiMedia(j);
-    const post = {
-      id,
-      handle: u.screen_name || "",
-      name: u.name || u.screen_name || "",
-      avatar: u.profile_image_url_https || "",
-      time: j.created_at ? new Date(j.created_at).toISOString() : "",
-      social: "",
-      text: apiText(j),
-      photos: m.photos.length ? m.photos : m.video ? [m.video] : [],
-      video: m.video,
-    };
-    const bv = j.card && j.card.binding_values;
-    if (bv) {
-      const v = (k) => bv[k] && (bv[k].string_value || (bv[k].image_value && bv[k].image_value.url));
-      post.card = { img: v("thumbnail_image_large") || v("summary_photo_image_large") || "", href: j.card.url || "", title: v("title") || "" };
-    }
-    const q = j.quoted_tweet;
-    if (q) {
-      const qm = apiMedia(q);
-      post.quote = {
-        name: (q.user && q.user.name) || "",
-        handle: (q.user && q.user.screen_name) || "",
-        text: apiText(q),
-        photo: qm.photos[0] || qm.video || "",
-      };
-    }
-    return post;
-  }
-  // 同一個帳號的頭像（從所有副本裡找）：沒存到頭像的卡片先借用
-  let avatarOf = new Map();
-  function renderRead(cut) {
-    avatarOf = new Map(readPosts.filter((p) => p.avatar && p.handle).map((p) => [p.handle, p.avatar]));
-    // 依這一輪原本的順序；只畫在這個地方看過的（主題分頁不要出現為你推薦的貼文）；這一頁清單裡出現過的不重複畫
-    const order = roundIds();
-    const src = sourceKey(currentSurface());
-    if (cut) {
-      // 沒有副本的（只有為你推薦會有：這個功能之前算的）和空的副本，用 ID 查回內容
-      // 這個來源沒有副本的：只有為你推薦會這樣（這個功能之前算的，當時只有 ID）
-      const missing = order.filter((id) => {
-        if (backfillFailed.has(copyKey(src, id))) return false;
-        const p = findCopy(src, id);
-        // 沒頭像的：先借同一個帳號其他副本的頭像（下面 avatarOf），借不到才查
-        return p ? thinCopy(p) || (!p.avatar && !avatarOf.has(p.handle)) : src === "foryou";
-      });
-      if (missing.length) backfill(missing, src);
-    }
-    const mine = new Map(readPosts.filter((p) => srcOf(p) === src).map((p) => [p.id, p]));
-    const ordered = order.length ? order.map((id) => mine.get(id)).filter(Boolean) : [...mine.values()];
-    const posts = cut ? ordered.filter((p) => !liveIds.has(p.id)) : [];
-    if (!posts.length) {
-      if (readBox && readBox.parentElement) readBox.remove();
-      readSig = "";
-      return;
-    }
-    if (!readBox) {
-      readBox = document.createElement("div");
-      readBox.className = "xc-own xc-read";
-      readBox.addEventListener("click", (e) => e.stopPropagation()); // 不要觸發 X 那一格原本的點擊（打開貼文）
-    }
-    const sig = doomntI18n.lang + "|" + readVersion + "|" + posts.map((p) => p.id).join(",");
-    if (sig !== readSig) {
-      readSig = sig;
-      readBox.replaceChildren(readHeader(posts.length), ...posts.map(readCard));
-    }
-    if (readBox.parentElement !== cut) cut.insertBefore(readBox, cut.firstChild);
-  }
+  // ---------- 小工具 ----------
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text) e.textContent = text;
     return e;
-  }
-  function readHeader(n) {
-    return el("div", "xc-read-title", t("xReadTitle", { n }));
-  }
-  function readImg(src, cls) {
-    const i = el("img", cls);
-    i.src = src;
-    i.loading = "lazy";
-    i.alt = "";
-    return i;
   }
   function ago(iso) {
     const ms = Date.now() - Date.parse(iso);
@@ -872,54 +515,13 @@
     if (h < 24) return t("xAgoH", { n: h });
     return new Date(iso).toLocaleDateString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", { month: "short", day: "numeric" });
   }
-  function readCard(p) {
-    const a = el("a", "xc-read-post");
-    // 讀不到帳號名稱時用 /i/status/<ID>（X 會自己轉到正確的網址）：不然網址變成「//status/…」，會被當成連到別的網站
-    a.href = (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
-    if (p.social) a.appendChild(el("div", "xc-read-social", p.social));
-    const row = el("div", "xc-read-row");
-    const avatar = p.avatar || avatarOf.get(p.handle);
-    row.appendChild(avatar ? readImg(avatar, "xc-read-avatar") : el("div", "xc-read-avatar"));
-    const body = el("div", "xc-read-body");
-    const head = el("div", "xc-read-head");
-    head.append(el("span", "xc-read-name", p.name), el("span", "xc-read-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
-    body.appendChild(head);
-    if (p.text) body.appendChild(el("div", "xc-read-text", p.text));
-    const media = p.photos && p.photos.length ? p.photos : p.video ? [p.video] : [];
-    if (media.length) {
-      const grid = el("div", "xc-read-media xc-n" + media.length);
-      for (const src of media) grid.appendChild(readImg(src));
-      // 播放符號用 CSS 畫（不用「▶」字元：開了 Twemoji 時它會被畫成藍色方塊的表情符號）
-      if (p.video) grid.appendChild(el("div", "xc-read-play"));
-      body.appendChild(grid);
-    }
-    if (p.card && (p.card.img || p.card.title)) {
-      const c = el("div", "xc-read-card");
-      if (p.card.img) c.appendChild(readImg(p.card.img));
-      if (p.card.title) c.appendChild(el("div", "xc-read-card-title", p.card.title));
-      body.appendChild(c);
-    }
-    if (p.quote) {
-      const q = el("div", "xc-read-quote");
-      q.appendChild(el("div", "xc-read-head", ""));
-      q.firstChild.append(el("span", "xc-read-name", p.quote.name), el("span", "xc-read-meta", p.quote.handle ? "@" + p.quote.handle : ""));
-      if (p.quote.text) q.appendChild(el("div", "xc-read-text", p.quote.text));
-      if (p.quote.photo) q.appendChild(readImg(p.quote.photo, "xc-read-quote-img"));
-      body.appendChild(q);
-    }
-    row.appendChild(body);
-    a.appendChild(row);
-    return a;
+  function timeText(ms) {
+    return new Date(ms).toLocaleTimeString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
   }
-
-  // ---------- 取代 X 的「顯示 N 則新貼文」按鈕 ----------
-  // X 原本的按鈕（[role="status"] 裡的 button，內容有 pillLabel）一律藏起來（style.css）：按了會在最上面放一批新貼文，
-  // 額度用完時它們都沒算過，清單就從最上面切掉，看過的貼文全部不見。
-  // 改成：這一輪用完時，動態最上面浮著一顆「50 則新貼文 H:MM:SS 後開放」的倒數按鈕（按不下去）；
-  // 冷卻結束後變成「載入 50 則新貼文」，按了才載入（點 X 自己的新貼文按鈕和左側「首頁」，捲回最上面），然後按鈕消失。
-  // 這一輪還沒用完時不顯示（繼續往下滑就好）。只在首頁的為你推薦和主題分頁（X 的新貼文按鈕只出現在首頁）。
-  let moreBtn = null;
-  let moreOffered = null; // 這一頁看到過「用完了」的那一份額度：冷卻結束後在那裡提供「載入 N 則」，按了才收起來
   function countdown(until) {
     const sec = Math.max(0, Math.ceil((until - Date.now()) / 1000));
     const h = Math.floor(sec / 3600);
@@ -928,52 +530,12 @@
     const p2 = (n) => String(n).padStart(2, "0");
     return h + ":" + p2(m) + ":" + p2(s2);
   }
-  function loadMore() {
-    moreOffered = null;
-    const col = column();
-    const pill = col && col.querySelector('[role="status"] button');
-    if (pill) pill.click();
-    const home = document.querySelector('a[data-testid="AppTabBar_Home_Link"]');
-    if (home) home.click();
-    window.scrollTo(0, 0);
-  }
-  function renderMore(surf) {
-    const onHome = surf === "foryou" || surf === "curated";
-    const isLocked = locked();
-    if (onHome && isLocked) moreOffered = budgetKey;
-    if (!onHome) moreOffered = null;
-    // 只在用完的那一份額度的地方顯示（為你推薦用完了，切到主題分頁不顯示）
-    const show = onHome && moreOffered === budgetKey && !!budget && !!document.body;
-    if (!show) {
-      if (moreBtn) setClass(moreBtn, "xc-show", false);
-      return;
-    }
-    if (!moreBtn) {
-      moreBtn = document.createElement("button");
-      moreBtn.type = "button";
-      moreBtn.id = "xc-more-top";
-      moreBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!locked()) loadMore();
-        update();
-      });
-      document.body.appendChild(moreBtn);
-    }
-    setClass(moreBtn, "xc-show", true);
-    moreBtn.disabled = isLocked;
-    setText(moreBtn, isLocked ? t("xMoreIn", { max: cap(), time: countdown(budget.lockedUntil) }) : t("xLoadMore", { max: cap() }));
-    // 位置：分頁列下面、中間那欄的正中間（X 原本那顆按鈕的位置）
-    const list = tabList();
-    const col = column();
-    if (list && col) {
-      const r = list.getBoundingClientRect();
-      const c = col.getBoundingClientRect();
-      const left = Math.round(c.left + (c.width - moreBtn.offsetWidth) / 2) + "px";
-      const top = Math.round(Math.max(r.bottom, 0) + 12) + "px";
-      if (moreBtn.style.left !== left) moreBtn.style.left = left;
-      if (moreBtn.style.top !== top) moreBtn.style.top = top;
-    }
+  // 1234 → 1.2K、56789 → 57K、1234567 → 1.2M
+  function shortNum(v) {
+    const n = +v || 0;
+    if (n < 1000) return String(n);
+    const fmt = (x, unit) => (x < 10 ? x.toFixed(1).replace(/\.0$/, "") : String(Math.round(x))) + unit;
+    return n < 1e6 ? fmt(n / 1e3, "K") : fmt(n / 1e6, "M");
   }
   // 冷卻結束時自己解鎖（不用等使用者動）
   let unlockTimer = 0;
@@ -991,75 +553,694 @@
     }, next - now + 50);
   }
 
-  // ---------- 「追蹤中」：紅線與「你已經看完了」 ----------
-  // 紅線畫在第一則「上次以前看過」的貼文上方（那一格加上 data-xc-line，線是 CSS 的 ::before）。
-  // 紅線以下：每一格都是絕對定位，藏起來會留下一大片空白，所以改成把容器高度裁到紅線那一格為止，
-  // 那一格本身的內容藏起來，換成「你已經看完了」和「顯示較舊的貼文」按鈕。
-  let lineId = null; // 這一次紅線所在的貼文 ID
-  let showOlder = false; // 按了「顯示較舊的貼文」
-  let caught = null;
-  function resetFollowingView() {
-    lineId = null;
-    showOlder = false;
+  // ---------- 從 X 拿資料（x/hook.js 在 X 的頁面環境裡幫忙） ----------
+  // Doomn't 不再改 X 畫的清單（X 的清單是虛擬清單，藏圖片、分頁、截斷都會讓貼文跳來跳去），
+  // 改成把 X 原本的清單整個藏起來，只拿資料、自己畫一份（使用者 2026-12-02：「把 X 當成完全不同的東西，只從它拿資料」）。
+  //   - X 自己第一次載入時間軸的回應：x/hook.js 轉過來（{ dx: "resp" }），對上目前所在的地方就拿來畫第一頁。
+  //   - 下一頁：請 x/hook.js 照 X 的樣板、換 cursor 再要一次（bridgeFetch）。一次只發一個請求，湊滿一頁才顯示。
+  //   - X 自己的「下一頁」請求由 x/hook.js 擋住（setBlock），藏起來的清單不會一直在背景載入。
+  const FETCH_COUNT = 40; // 每次跟 X 要幾則（X 自己也是 40，實際回來大約 30 則）
+  const FETCH_TIMEOUT_MS = 20000;
+  const FEED_WAIT_MS = 6000; // 等 X 第一批資料最多這麼久，等不到就照常顯示 X 原本的清單
+  const STALE_MS = 10 * 60 * 1000; // 算額度的地方：新的一輪開始時，這麼久以前拿的資料不直接用，改成按鈕「載入新貼文」
+  const pendingFetch = new Map();
+  let fetchSeq = 0;
+  const xResps = []; // X 自己發的第一批回應，還沒對上地方的（最多 8 個）
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || typeof e.data !== "object") return;
+    const d = e.data;
+    if (d.dx === "resp") onXResponse(d);
+    else if (d.dx === "fetched") {
+      const cb = pendingFetch.get(d.id);
+      if (cb) {
+        pendingFetch.delete(d.id);
+        cb(d);
+      }
+    }
+  });
+  window.postMessage({ dx: "hello" }, location.origin);
+  function bridgeFetch(req, cursor) {
+    return new Promise((resolve) => {
+      const id = "f" + ++fetchSeq + "-" + Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => {
+        pendingFetch.delete(id);
+        resolve(null);
+      }, FETCH_TIMEOUT_MS);
+      pendingFetch.set(id, (d) => {
+        clearTimeout(timer);
+        resolve(d);
+      });
+      window.postMessage({ dx: "fetch", id, req, cursor: cursor || null, count: FETCH_COUNT }, location.origin);
+    });
   }
-  function caughtUpBox() {
-    if (!caught) {
-      caught = document.createElement("div");
-      caught.className = "xc-caughtup";
-      caught.innerHTML = '<div class="xc-title"></div><div class="xc-desc"></div><button type="button"></button>';
-      caught.querySelector("button").addEventListener("click", (e) => {
+  let blockSent = null;
+  function setBlock(on) {
+    if (blockSent === on) return;
+    blockSent = on;
+    window.postMessage({ dx: "block", on }, location.origin);
+  }
+
+  // ---------- 解析 X 的時間軸資料 ----------
+  // 回應裡第一個 instructions 陣列（每種時間軸放的位置不同：data.home.home_timeline_urt、data.user.result.timeline.timeline…）
+  function findInstructions(o, depth) {
+    if (!o || typeof o !== "object" || depth > 8) return null;
+    if (Array.isArray(o.instructions)) return o.instructions;
+    for (const k in o) {
+      const r = findInstructions(o[k], depth + 1);
+      if (r) return r;
+    }
+    return null;
+  }
+  const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+  const unescape = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m]);
+  function userOf(r) {
+    const u = (r.core && r.core.user_results && r.core.user_results.result) || {};
+    const c = u.core || {};
+    const l = u.legacy || {};
+    return {
+      name: c.name || l.name || "",
+      handle: c.screen_name || l.screen_name || "",
+      avatar: (u.avatar && u.avatar.image_url) || l.profile_image_url_https || "",
+    };
+  }
+  function mediaOf(L) {
+    const list = (L.extended_entities && L.extended_entities.media) || (L.entities && L.entities.media) || [];
+    return { photos: list.filter((m) => m.type === "photo").length, video: list.some((m) => m.type === "video" || m.type === "animated_gif") };
+  }
+  function cardOf(r) {
+    const name = (r.card && r.card.legacy && r.card.legacy.name) || "";
+    if (!name) return {};
+    if (/^poll/.test(name)) return { poll: true };
+    if (/player|video/.test(name)) return { video: true };
+    return { link: true };
+  }
+  function textOf(r) {
+    const L = r.legacy;
+    const note = r.note_tweet && r.note_tweet.note_tweet_results && r.note_tweet.note_tweet_results.result;
+    let text;
+    let urls;
+    if (note && note.text) {
+      text = note.text;
+      urls = (note.entity_set && note.entity_set.urls) || [];
+    } else {
+      const chars = Array.from(L.full_text || "");
+      const range = L.display_text_range || [0, chars.length];
+      text = chars.slice(range[0], range[1]).join("");
+      urls = (L.entities && L.entities.urls) || [];
+    }
+    for (const u of urls) if (u.url && u.display_url) text = text.split(u.url).join(u.display_url);
+    // 最後面剩下的 t.co 短網址（影片、引用的貼文的連結）沒有意義，拿掉
+    return unescape(text).replace(/(\s*https:\/\/t\.co\/\w+)+\s*$/, "").trim();
+  }
+  function tweetToPost(r, social, depth) {
+    if (!r) return null;
+    if (r.tweet && !r.legacy) r = r.tweet; // TweetWithVisibilityResults
+    if (!r.legacy) return null; // 已刪除、看不到的貼文（TweetTombstone 等）
+    const L = r.legacy;
+    const user = userOf(r);
+    const rt = L.retweeted_status_result && L.retweeted_status_result.result;
+    if (rt && !depth) {
+      const p = tweetToPost(rt, null, 1);
+      if (p) p.social = t("xReposted", { name: user.name || user.handle });
+      return p;
+    }
+    const m = mediaOf(L);
+    const c = cardOf(r);
+    const q = !depth && r.quoted_status_result && r.quoted_status_result.result;
+    const quote = q ? tweetToPost(q, null, 1) : null;
+    return {
+      id: String(r.rest_id || L.id_str),
+      handle: user.handle,
+      name: user.name || user.handle,
+      avatar: user.avatar,
+      time: L.created_at ? new Date(L.created_at).toISOString() : "",
+      social: (social && social.text) || "",
+      text: textOf(r),
+      photos: m.photos,
+      video: m.video || !!c.video,
+      link: !!c.link,
+      poll: !!c.poll,
+      quote: quote
+        ? { name: quote.name, handle: quote.handle, text: quote.text, photos: quote.photos, video: quote.video, link: quote.link }
+        : null,
+      counts: { reply: L.reply_count || 0, repost: (L.retweet_count || 0) + (L.quote_count || 0), like: L.favorite_count || 0, views: (r.views && r.views.count) || "" },
+    };
+  }
+  // instructions → { posts（依 X 的順序；推廣貼文、推薦追蹤等不要）, bottom（下一頁的 cursor） }
+  function parseTimeline(json) {
+    const out = { posts: [], bottom: null };
+    const pinned = [];
+    const addItem = (ic, into) => {
+      if (!ic || ic.promotedMetadata) return;
+      if (ic.itemType !== "TimelineTweet" && !ic.tweet_results) return;
+      const p = tweetToPost(ic.tweet_results && ic.tweet_results.result, ic.socialContext);
+      if (p) into.push(p);
+    };
+    const addEntry = (e, into) => {
+      const id = (e && e.entryId) || "";
+      const c = (e && e.content) || {};
+      if (/^promoted-/.test(id)) return;
+      if (/^cursor-bottom/.test(id) || c.cursorType === "Bottom") {
+        out.bottom = c.value || out.bottom;
+        return;
+      }
+      if (/^cursor-/.test(id) || c.cursorType) return;
+      if (c.itemContent) addItem(c.itemContent, into);
+      // 對話串（一則貼文加上它的回覆）是一組，依序都放進來
+      if (Array.isArray(c.items)) for (const it of c.items) addItem(it.item && it.item.itemContent, into);
+    };
+    for (const ins of findInstructions(json, 0) || []) {
+      if (Array.isArray(ins.entries)) for (const e of ins.entries) addEntry(e, out.posts);
+      if (ins.type === "TimelinePinEntry") addEntry(ins.entry, pinned);
+      else if (ins.entry) addEntry(ins.entry, out.posts); // TimelineReplaceEntry（換掉 cursor）
+      if (Array.isArray(ins.moduleItems)) for (const it of ins.moduleItems) addItem(it.item && it.item.itemContent, out.posts);
+    }
+    out.posts = pinned.concat(out.posts);
+    return out;
+  }
+
+  // ---------- 自己的貼文清單：在哪些地方、用 X 的哪一種時間軸 ----------
+  // 首頁每個分頁、個人頁、列表、搜尋結果（包含點趨勢看到的貼文）、新聞故事底下的貼文（按了「顯示貼文」以後）。
+  // 貼文頁、通知、Explore 等照舊用 X 自己的畫面。
+  // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。/帳號/media 是圖片格狀，不換
+  const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|highlights|articles|superfollows))?\/?$/;
+  function viewInfo() {
+    const u = pageUrl();
+    const p = u.pathname;
+    if (p === "/home") {
+      const list = tabList();
+      if (!list) return null;
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      const i = tabs.findIndex((x) => x.getAttribute("aria-selected") === "true");
+      if (i < 0) return null;
+      if (i === 0) return { key: "home|foryou", kind: "foryou", budgetKey: "foryou", src: "foryou" };
+      if (i === 1) return { key: "home|following", kind: "following" };
+      if (homeTabKind(tabs[i]) === "curated") {
+        const k = topicKey(tabs[i]) || "topic:?";
+        return { key: "home|" + k, kind: "curated", budgetKey: k, src: k };
+      }
+      return { key: "home|tab" + i, kind: "homelist" };
+    }
+    const sid = storyId();
+    if (sid) return storyPostsShown || !limitsOn ? { key: "story|" + sid, kind: "story", budgetKey: "news", src: "story:" + sid } : null;
+    if (p === "/search") {
+      const f = u.searchParams.get("f") || "";
+      if (/^(user|media|lists)$/.test(f)) return null; // 帳號、圖片、列表的搜尋結果不是貼文清單
+      const q = u.searchParams.get("q") || "";
+      const trend = u.searchParams.get("src") === "trend_click";
+      return { key: "search|" + q + "|" + f, kind: trend ? "trend" : "search", budgetKey: trend ? "news" : null, src: trend ? "trend:" + q : null };
+    }
+    if (/^\/i\/lists\/\d+\/?$/.test(p)) return { key: "list|" + p, kind: "list" };
+    const col = column();
+    if (PROFILE_RE.test(p) && col && col.querySelector('[data-testid="UserName"]'))
+      return { key: "profile|" + p.replace(/\/$/, "").toLowerCase(), kind: "profile" };
+    return null;
+  }
+  // 這一種地方的第一批資料是 X 的哪個請求（2026-12-02 量的）
+  function opMatches(kind, op, vars) {
+    switch (kind) {
+      case "foryou":
+        return op === "HomeTimeline" && !vars.tag;
+      case "curated":
+        return op === "HomeTimeline" && !!vars.tag; // 釘選的主題也是 HomeTimeline，多一個 tag
+      case "following":
+        return op === "HomeLatestTimeline";
+      case "homelist":
+      case "list":
+        return op === "ListLatestTweetsTimeline";
+      case "search":
+      case "trend":
+        return op === "SearchTimeline";
+      case "story":
+        return op === "GenericTimelineById";
+      case "profile":
+        return /^User/.test(op); // UserOriginalsTimeline、UserTweetsAndReplies 等
+    }
+    return false;
+  }
+  // 可能會換成自己的清單的網址：一開始先把 X 的清單藏起來（等 Doomn't 的清單出來，或 FEED_WAIT_MS 到了再決定），不讓它先閃一下。
+  // 個人頁的網址跟 /explore、/notifications 等長得一樣，排除 X 自己的頁面
+  const NOT_PROFILE = /^\/(explore|notifications|messages|i|settings|compose|search|home|bookmarks|jobs|lists|communities|premium|login|logout|signup|account|hashtag|intent|share|tos|privacy)(\/|$)/;
+  const maybeFeedPath = (p) => /^\/(home|search|i\/lists\/\d+)\/?$/.test(p) || (PROFILE_RE.test(p) && !NOT_PROFILE.test(p));
+  let waitPath = location.pathname;
+  let waitSince = Date.now();
+  if (maybeFeedPath(location.pathname)) root.classList.add("xc-feed-wait");
+  function stopWaiting(force) {
+    const p = pageUrl().pathname;
+    if (p !== waitPath) {
+      waitPath = p;
+      waitSince = Date.now();
+    }
+    // 頁面還在畫（還認不出是哪一種地方）：最多等 FEED_WAIT_MS
+    const keep = !force && maybeFeedPath(p) && Date.now() - waitSince < FEED_WAIT_MS;
+    setClass(root, "xc-feed-wait", keep);
+  }
+
+  // 每個地方一份狀態（只在這個分頁的記憶體裡；點進貼文再回來還在，重新整理就重新開始）
+  //   { key, kind, budgetKey, src, req: X 的請求樣板, items: [拿到的貼文], ids, cursor, done, page, fetching, failed,
+  //     loadedAt: 第一批的時間, seenAt: 最近一次在看, waitSince, scrollY: 點進貼文前的捲動位置, showOlder }
+  const views = new Map();
+  function viewOf(info) {
+    let v = views.get(info.key);
+    if (!v) {
+      v = { key: info.key, kind: info.kind, req: null, items: [], ids: new Set(), cursor: null, done: false, page: 0, fetching: false };
+      Object.assign(v, { failed: 0, loadedAt: 0, seenAt: 0, waitSince: Date.now(), scrollY: null, showOlder: false });
+      views.set(info.key, v);
+    }
+    v.budgetKey = info.budgetKey || null;
+    v.src = info.src || null;
+    return v;
+  }
+  function addItems(v, posts) {
+    let added = 0;
+    for (const p of posts) {
+      if (v.ids.has(p.id)) continue;
+      v.ids.add(p.id);
+      v.items.push(p);
+      added++;
+    }
+    return added;
+  }
+  function setItems(v, parsed, req) {
+    v.req = req;
+    v.items = [];
+    v.ids = new Set();
+    addItems(v, parsed.posts);
+    v.cursor = parsed.bottom;
+    v.done = !parsed.bottom;
+    v.page = 0;
+    v.loadedAt = Date.now();
+    v.failed = 0;
+    v.showOlder = false;
+    v.fallback = false;
+  }
+  function onXResponse(d) {
+    if (!d.json || (d.vars && d.vars.cursor)) return; // X 自己的下一頁（應該被擋了）不用
+    const parsed = parseTimeline(d.json);
+    if (!parsed.posts.length) return; // Explore 的新聞列表等，沒有貼文
+    xResps.push({ op: d.op, vars: d.vars || {}, req: d.req, parsed });
+    if (xResps.length > 8) xResps.shift();
+    schedule();
+  }
+  // 目前的地方有沒有對得上的 X 回應（最新的優先）
+  function takeXResponse(v) {
+    for (let i = xResps.length - 1; i >= 0; i--) {
+      const r = xResps[i];
+      if (!opMatches(v.kind, r.op, r.vars)) continue;
+      xResps.splice(i, 1);
+      // 已經有內容、而且最近還在看：只更新請求樣板（翻頁用），內容不換，畫面不會突然變
+      if (v.items.length && Date.now() - v.seenAt < VISIT_GAP_MS) v.req = r.req;
+      else setItems(v, r.parsed, r.req);
+      return true;
+    }
+    return false;
+  }
+  async function fetchMore(v, fresh) {
+    if (v.fetching || !v.req) return;
+    v.fetching = true;
+    schedule();
+    const res = await bridgeFetch(v.req, fresh ? null : v.cursor);
+    v.fetching = false;
+    if (!res || res.status !== 200 || !res.json) {
+      v.failed++;
+      schedule();
+      return;
+    }
+    v.failed = 0;
+    const parsed = parseTimeline(res.json);
+    if (fresh) setItems(v, parsed, v.req);
+    else {
+      const added = addItems(v, parsed.posts);
+      v.cursor = parsed.bottom;
+      // 沒有下一頁，或是連續拿不到新的貼文：到底了
+      if (!parsed.bottom || !added) v.done = true;
+    }
+    schedule();
+  }
+
+  // ---------- 額度：清單裡顯示到的貼文才算（這一輪的副本存起來） ----------
+  // 這一輪在這個來源算過的貼文（依算的順序）
+  function roundPosts(src) {
+    if (!budget) return [];
+    const mine = new Map(readPosts.filter((p) => srcOf(p) === src).map((p) => [p.id, p]));
+    return budget.ids.map((id) => mine.get(id)).filter(Boolean);
+  }
+  // 這個地方要列出的貼文：算額度的地方 = 這一輪看過的 + 還有額度時接上新的（最多到上限）
+  function feedList(v) {
+    if (!v.budgetKey || !budget) return { list: v.items, atCap: false, stale: false };
+    const round = roundPosts(v.src);
+    const counted = new Set(budget.ids);
+    const room = Math.max(0, cap() - budget.count);
+    // 新的一輪剛開始（冷卻結束、或很久沒看），手上的資料是很久以前拿的：不直接接上，改成按鈕「載入新貼文」
+    const stale = budget.count === 0 && v.items.length > 0 && Date.now() - v.loadedAt > STALE_MS;
+    const fresh = locked() || stale ? [] : v.items.filter((p) => !counted.has(p.id)).slice(0, room);
+    return { list: round.concat(fresh), atCap: locked() || fresh.length >= room, stale };
+  }
+  function countShown(v, shown) {
+    if (!v.budgetKey || !budget || locked()) return;
+    const now = Date.now();
+    let changed = false;
+    for (const p of shown) {
+      if (budget.ids.includes(p.id) || budget.count >= cap()) continue;
+      // 新的一輪：這一份額度上一輪的副本不要了（其他地方的留著）
+      if (budget.count === 0) readPosts = readPosts.filter((x) => keyOfSource(x.src) !== budgetKey);
+      readPosts.push(Object.assign({}, p, { src: v.src }));
+      budget.ids.push(p.id);
+      if (budget.ids.length > COUNTED_ID_CAP) budget.ids.splice(0, budget.ids.length - COUNTED_ID_CAP);
+      budget.count++;
+      budget.lastAt = now;
+      if (budget.count >= cap()) budget.lockedUntil = now + COOLDOWN_MS;
+      changed = true;
+    }
+    // 已經到上限卻還沒開始冷卻（例如滑桿調小了）：從現在開始冷卻
+    if (budget.count >= cap() && !budget.lockedUntil) {
+      budget.lockedUntil = now + COOLDOWN_MS;
+      changed = true;
+    }
+    if (changed) {
+      saveReadSoon();
+      saveBudget();
+    }
+  }
+
+  // ---------- 畫卡片（唯讀：點了用 X 自己的方式打開貼文） ----------
+  const EMOJI_PHOTO = "\u{1F5BC}️";
+  const EMOJI_VIDEO = "\u{1F3AC}";
+  const EMOJI_LINK = "\u{1F517}";
+  const EMOJI_POLL = "\u{1F4CA}";
+  function emojiOf(p) {
+    const parts = [];
+    if (p.photos) parts.push(EMOJI_PHOTO + (p.photos > 1 ? "×" + p.photos : ""));
+    if (p.video) parts.push(EMOJI_VIDEO);
+    if (p.link) parts.push(EMOJI_LINK);
+    if (p.poll) parts.push(EMOJI_POLL);
+    return parts.join(" ");
+  }
+  // 數字列的小圖示（自己畫的線條，跟著文字顏色）
+  const ICONS = {
+    reply: "M4 5h16v11H9l-5 4z",
+    repost: "M17 3l3 3-3 3M20 6H8a3 3 0 0 0-3 3v2M7 21l-3-3 3-3M4 18h12a3 3 0 0 0 3-3v-2",
+    like: "M12 20s-7-4.4-7-9.7A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.3C19 15.6 12 20 12 20z",
+    views: "M5 20v-7M10 20V6M15 20v-9M20 20V9",
+  };
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+  function headLine(p) {
+    const head = el("div", "xc-post-head");
+    head.append(el("span", "xc-post-name", p.name), el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
+    const e = emojiOf(p);
+    if (e) head.appendChild(el("span", "xc-post-emoji", e));
+    return head;
+  }
+  // X 的網址：站內換頁（不重新載入整頁），Doomn't 的清單狀態才留得住；按著 Cmd／Ctrl 等照瀏覽器原本的方式開新分頁
+  function goTo(href) {
+    history.pushState({}, "", href);
+    window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+  }
+  function postCard(p) {
+    const a = el("a", "xc-post");
+    a.href = (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
+    a.dataset.id = p.id;
+    a.addEventListener("click", (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const v = views.get(shownKey);
+      if (v) v.scrollY = window.scrollY;
+      goTo(a.getAttribute("href"));
+    });
+    if (p.social) a.appendChild(el("div", "xc-post-social", p.social));
+    const row = el("div", "xc-post-row");
+    const avatar = el(p.avatar ? "img" : "div", "xc-post-avatar");
+    if (p.avatar) {
+      avatar.src = p.avatar;
+      avatar.alt = "";
+      avatar.loading = "lazy";
+    }
+    const body = el("div", "xc-post-body");
+    body.appendChild(headLine(p));
+    if (p.text) body.appendChild(el("div", "xc-post-text", p.text));
+    if (p.quote) {
+      const q = el("div", "xc-post-quote");
+      q.appendChild(headLine(p.quote));
+      if (p.quote.text) q.appendChild(el("div", "xc-post-text", p.quote.text));
+      body.appendChild(q);
+    }
+    if (p.counts) {
+      const counts = el("div", "xc-post-counts");
+      for (const k of ["reply", "repost", "like", "views"]) {
+        const s = el("span");
+        s.append(icon(k), document.createTextNode(p.counts[k] === "" || p.counts[k] == null ? "" : shortNum(p.counts[k])));
+        counts.appendChild(s);
+      }
+      body.appendChild(counts);
+    }
+    row.append(avatar, body);
+    a.appendChild(row);
+    return a;
+  }
+
+  // ---------- 畫整個清單：一頁 pageSize 則，湊滿一頁才顯示，最後是分頁按鈕 ----------
+  let pageSize = PAGE_SIZE;
+  function normPageSize(v) {
+    return Math.min(PAGE_MAX, Math.max(PAGE_MIN, Math.round(+v) || PAGE_SIZE));
+  }
+  let feedEl = null;
+  let feedSig = "";
+  let shownKey = null; // 目前畫著的地方
+  let hiddenList = null; // 藏起來的 X 原本的清單（section）
+  let counter = null;
+  let block = null;
+  function hideXList(section) {
+    if (hiddenList && hiddenList !== section) hiddenList.removeAttribute("data-xc-xlist");
+    hiddenList = section;
+    if (section && !section.hasAttribute("data-xc-xlist")) section.setAttribute("data-xc-xlist", "");
+  }
+  function clearFeed() {
+    hideXList(null);
+    if (feedEl && feedEl.parentElement) feedEl.remove();
+    feedSig = "";
+    shownKey = null;
+    observeCards([]);
+  }
+  // 新聞故事頁：X 的貼文清單在故事容器（[data-xc-story]）裡
+  function storySection() {
+    const box = document.querySelector("[data-xc-story]");
+    return box && box.querySelector("section");
+  }
+  function feedMessage(text, buttonText, onClick) {
+    const box = el("div", "xc-feed-msg");
+    box.appendChild(el("div", "", text));
+    if (buttonText) {
+      const b = el("button", "", buttonText);
+      b.type = "button";
+      b.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        showOlder = true;
-        update();
+        onClick();
       });
-      // 這一格原本整格都可以點（點了會打開貼文），訊息上的點擊不要傳出去
-      caught.addEventListener("click", (e) => e.stopPropagation());
+      box.appendChild(b);
     }
-    setText(caught.querySelector(".xc-title"), t("xCaughtTitle"));
-    setText(caught.querySelector(".xc-desc"), t("xCaughtDesc"));
-    setText(caught.querySelector("button"), t("xShowOlder"));
-    return caught;
+    return box;
   }
-  function renderFollowing(section, surf) {
-    const on = surf === "following" && !!section && !!prevSeen && prevSeen.size > 0;
-    const cells = section ? cellsInOrder(section) : [];
-    let lineCell = null;
-    if (on) {
-      if (!lineId) {
-        // 由上往下第一則上次看過的（虛擬清單是從上面開始放的，第一次找到的就是最上面那則）
-        for (const cell of cells) {
-          const art = cell.querySelector('article[data-testid="tweet"]');
-          const id = art && postId(art);
-          if (id && prevSeen.has(id)) {
-            lineId = id;
-            break;
-          }
-        }
+  function pagerEl(v, last) {
+    const nav = el("nav", "", "");
+    nav.id = "xc-pager";
+    const go = (d) => {
+      v.page = Math.max(0, v.page + d);
+      feedSig = "";
+      update();
+      window.scrollTo({ top: 0, behavior: "instant" });
+    };
+    const prev = el("button", "", t("prev"));
+    prev.type = "button";
+    prev.dataset.go = "-1";
+    prev.disabled = v.page === 0;
+    prev.addEventListener("click", () => go(-1));
+    const next = el("button", "", t("next"));
+    next.type = "button";
+    next.dataset.go = "1";
+    next.disabled = last;
+    next.addEventListener("click", () => go(1));
+    nav.append(prev, el("span", "", t("page", { n: v.page + 1 })), next);
+    return nav;
+  }
+  function blockEl() {
+    if (!block) {
+      block = el("div", "xc-own");
+      block.id = "xc-block";
+      block.innerHTML =
+        '<div class="xc-card"><div class="xc-title"></div><div class="xc-desc"></div>' +
+        '<button type="button" class="xc-more" disabled></button><br><a class="xc-link" href="/explore/tabs/news"></a></div>';
+      // 從這裡去看頭條：Explore 不用再按一次「顯示趨勢」（整頁載入後由 renderExplore 讀這個標記）
+      block.querySelector(".xc-link").addEventListener("click", () => {
+        try {
+          sessionStorage.setItem(OPEN_EXPLORE, "1");
+        } catch {}
+      });
+    }
+    return block;
+  }
+  function renderFeed() {
+    const info = viewInfo();
+    const section = info ? (info.kind === "story" ? storySection() : timelineSection()) : null;
+    if (!info || !section) {
+      clearFeed();
+      setBlock(false);
+      stopWaiting(false);
+      return null;
+    }
+    const v = viewOf(info);
+    takeXResponse(v);
+    const now = Date.now();
+    if (shownKey !== v.key && !v.fallback) v.waitSince = now;
+    const { list, atCap, stale } = feedList(v);
+    // 還沒有任何資料：等 X 自己的第一批；等太久（例如擴充功能重新載入後 X 用快取、沒有再要）就照常顯示 X 原本的清單，
+    // 直到 X 的資料來了（v.fallback：不要每 6 秒又藏起來等一次）
+    if (!list.length && !v.items.length && !stale) {
+      if (v.fallback || (now - v.waitSince > FEED_WAIT_MS && !v.fetching)) {
+        v.fallback = true;
+        clearFeed();
+        setBlock(false);
+        stopWaiting(true);
+        return null;
       }
-      if (lineId) {
-        lineCell = cells.find((cell) => {
-          const art = cell.querySelector('article[data-testid="tweet"]');
-          return art && postId(art) === lineId;
+    }
+    setBlock(true);
+    hideXList(section);
+    stopWaiting(true);
+    v.seenAt = now;
+    if (!feedEl) {
+      feedEl = el("div", "xc-own");
+      feedEl.id = "xc-feed";
+    }
+    // 放在 X 原本的清單前面（故事頁：故事容器的最後面）
+    const box = info.kind === "story" ? document.querySelector("[data-xc-story]") : null;
+    if (box) {
+      if (feedEl.parentElement !== box || feedEl.nextSibling) box.appendChild(feedEl);
+    } else if (feedEl.nextElementSibling !== section) section.before(feedEl);
+    feedEl.toggleAttribute("data-xc-following", v.kind === "following");
+
+    // 「追蹤中」：第一則「上次以前看過」的貼文上面是紅線；沒按「仍要顯示較舊的貼文」時，紅線以下都不列
+    let shownList = list;
+    let lineAt = -1;
+    if (v.kind === "following" && prevSeen && prevSeen.size) {
+      lineAt = list.findIndex((p) => prevSeen.has(p.id));
+      if (lineAt >= 0 && !v.showOlder) shownList = list.slice(0, lineAt);
+    }
+    const caughtUp = lineAt >= 0 && !v.showOlder;
+    const n = pageSize;
+    // 頁數超過已經有的範圍（例如每頁的則數調大了）：退回最後一頁
+    while (v.page > 0 && shownList.length <= v.page * n && (v.done || caughtUp || atCap)) v.page--;
+    const need = (v.page + 1) * n;
+    // 還在等 X 的第一批（還沒有請求樣板，也還沒有這一輪看過的貼文）
+    const waiting = !v.req && !list.length && !stale;
+    const enough = !waiting && (shownList.length >= need || v.done || caughtUp || atCap || stale || !v.req || v.failed >= 3);
+    if (!enough && !waiting && !v.fetching) fetchMore(v);
+    const pageItems = enough ? shownList.slice(v.page * n, need) : [];
+    const lastPage = enough && shownList.length <= need && (v.done || caughtUp || atCap || !v.req);
+    if (enough) countShown(v, shownList.slice(0, need));
+
+    // 有變才重畫（畫面上的東西不會一直被換掉）
+    const state = [v.key, v.page, enough, v.failed, stale, atCap && lastPage, caughtUp && lastPage, lastPage, !!v.req, doomntI18n.lang].join("|");
+    const sig = state + "|" + pageItems.map((p) => p.id).join(",");
+    if (sig !== feedSig) {
+      feedSig = sig;
+      const parts = [];
+      if (stale) parts.push(feedMessage(t("xNewRound"), t("xLoadMore", { max: cap() }), () => fetchMore(v, true)));
+      else if (!enough) parts.push(feedMessage(v.failed ? t("xFeedFailed") : t("xFeedLoading")));
+      else if (!pageItems.length && !(atCap && lastPage) && !(caughtUp && lastPage)) parts.push(feedMessage(v.failed >= 3 ? t("xFeedFailed") : t("xFeedEmpty")));
+      // 第 1 頁最上面：不算額度的地方可以重新載入最新的貼文（取代 X 的「顯示 N 則新貼文」）
+      if (enough && v.page === 0 && !v.budgetKey && v.req)
+        parts.unshift(feedMessage("", t("xFeedNewest"), () => fetchMore(v, true)));
+      const cards = pageItems.map(postCard);
+      parts.push(...cards);
+      if (v.kind === "following" && lineAt >= 0 && v.showOlder) {
+        // 仍要顯示較舊的：紅線畫在那一則上面
+        const at = cards.find((c) => c.dataset.id === list[lineAt].id);
+        if (at) at.classList.add("xc-post-line");
+      }
+      if (caughtUp && lastPage) {
+        const caught = el("div", "xc-caughtup");
+        caught.append(el("div", "xc-title", t("xCaughtTitle")), el("div", "xc-desc", t("xCaughtDesc")));
+        const b = el("button", "", t("xShowOlder"));
+        b.type = "button";
+        b.addEventListener("click", (e) => {
+          e.preventDefault();
+          v.showOlder = true;
+          feedSig = "";
+          update();
         });
+        caught.appendChild(b);
+        parts.push(el("div", "xc-feed-line"), caught);
+      }
+      if (atCap && lastPage && budget) parts.push(blockEl());
+      if (enough && (v.page > 0 || !lastPage)) parts.push(pagerEl(v, lastPage));
+      feedEl.replaceChildren(...parts);
+      observeCards(v.kind === "following" ? cards : []);
+      // 從貼文回來：捲回原本的位置（X 自己也會捲一次，晚一點再捲一次）
+      if (v.scrollY != null && enough) {
+        const y = v.scrollY;
+        v.scrollY = null;
+        window.scrollTo(0, y);
+        setTimeout(() => window.scrollTo(0, y), 300);
       }
     }
-    for (const cell of cells) {
-      if (cell !== lineCell && cell.hasAttribute("data-xc-line")) cell.removeAttribute("data-xc-line");
+    shownKey = v.key;
+    // 額度用完的畫面：倒數每秒更新（不用重畫整個清單）
+    if (block && block.isConnected && budget) {
+      setText(block.querySelector(".xc-title"), t("xBlockTitle"));
+      setText(block.querySelector(".xc-desc"), t("xBlockDesc", { max: cap(), time: timeText(budget.lockedUntil) }));
+      setText(block.querySelector(".xc-link"), t("xHeadlinesLink", { n: newsLeft() }));
+      setText(block.querySelector(".xc-more"), t("xMoreIn", { max: cap(), time: countdown(budget.lockedUntil) }));
     }
-    const hide = on && !!lineId && !showOlder;
-    if (lineCell) {
-      if (!lineCell.hasAttribute("data-xc-line")) lineCell.setAttribute("data-xc-line", "");
-      setClass(lineCell, "xc-cut", hide);
-      if (hide) {
-        const box = caughtUpBox();
-        if (box.parentElement !== lineCell) lineCell.appendChild(box);
+    return v;
+  }
+  // 計數器（「12 / 50」）：首頁在上方分頁列的右端，放不下或其他頁面放在中間那欄的下方正中間
+  function renderCounter(v) {
+    const show = !!v && !!v.budgetKey && !!budget && !locked() && !!document.body;
+    if (show && !counter) {
+      counter = el("div");
+      counter.id = "xc-counter";
+      counter.setAttribute("aria-live", "polite");
+      document.body.appendChild(counter);
+    }
+    if (!counter) return;
+    setClass(counter, "xc-show", show);
+    if (!show) return;
+    setText(counter, t("xCounter", { n: budget.count, max: cap() }));
+    const list = tabList();
+    const col = column();
+    let left = "";
+    let top = "";
+    let roomy = false;
+    if (isHome() && list) {
+      const r = list.getBoundingClientRect();
+      const x = r.right - counter.offsetWidth - 12;
+      // 分頁列放不下、可以左右捲動時（釘了很多分頁）一律放下面；放得下時，看最後一個分頁裡所有文字的最右端
+      const tabs = list.querySelectorAll('[role="tab"]');
+      const last = tabs[tabs.length - 1];
+      const textRight = last ? Math.max(0, ...[...last.querySelectorAll("span")].map((sp) => sp.getBoundingClientRect().right)) : 0;
+      roomy = list.scrollWidth <= list.clientWidth + 1 && textRight + 8 <= x;
+      if (roomy) {
+        left = Math.round(x) + "px";
+        top = Math.round(r.top + (r.height - counter.offsetHeight) / 2) + "px";
       }
     }
-    if (caught && caught.parentElement && (!hide || caught.parentElement !== lineCell)) caught.remove();
-    // 容器高度裁到紅線那一格的底部；那一格暫時不在頁面上（捲到很上面時）就維持上次的高度
-    const list = cells[0] && cells[0].parentElement;
-    if (hide && list) wantCut(list, lineCell);
+    if (!roomy && col) {
+      const r = col.getBoundingClientRect();
+      left = Math.round(r.left + (r.width - counter.offsetWidth) / 2) + "px";
+      top = Math.round(window.innerHeight - counter.offsetHeight - 16) + "px";
+    }
+    if (counter.style.left !== left) counter.style.left = left;
+    if (counter.style.top !== top) counter.style.top = top;
   }
 
   // ---------- 裁掉清單後半段（紅線以下、Explore 第 10 個趨勢以後） ----------
@@ -1200,9 +1381,6 @@
   }
   // 圖片那一塊整個藏起來（data-xc-media），改在作者那一行（時間後面）加小圖示：🖼️（多張是 🖼️×3）、🎬 影片、🔗 連結卡片。
   // 圖示用 CSS 的 ::after 畫在 User-Name 上（data-xc-emoji），不在 X 的元素裡插入節點。引用的貼文的圖，圖示加在引用的貼文的作者那一行
-  const EMOJI_PHOTO = "\u{1F5BC}\uFE0F";
-  const EMOJI_VIDEO = "\u{1F3AC}";
-  const EMOJI_LINK = "\u{1F517}";
   function mediaEmoji(box) {
     const video = box.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]');
     const photos = [...box.querySelectorAll('[data-testid="tweetPhoto"]')].filter(
@@ -1290,170 +1468,6 @@
       const v = list.join(" ");
       if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
     }
-  }
-
-  // ---------- 貼文清單分頁（跟 YouTube 訂閱內容一樣） ----------
-  // 首頁每個分頁、個人頁、列表、搜尋結果：每頁 pageSize 則貼文，清單最後是「← 上一頁　第 N 頁　下一頁 →」，不再無限往下滑。
-  // X 的清單是虛擬清單（每一格絕對定位，離畫面遠的格子會被拿掉），不能把前幾頁的格子藏起來（高度變 0 會讓 X 一直載入，見 style.css）。
-  // 做法：
-  //   - 下面：跟額度、紅線一樣把容器高度裁到這一頁最後一則的底部（wantCut），頁面捲不下去，X 也就不會再往下載入。
-  //   - 上面：容器往上移（margin-top 負的這一頁開始的位置），再用 clip-path 切掉移到上面的部分。
-  //     X 的虛擬清單是看格子實際在畫面上的位置決定要畫哪些（2026-12-01 量過：往上移 8000px 後，畫面裡畫出來的是 8000px 那一段），所以照常運作。
-  // 每一則的位置（translateY）和高度在它出現時記下來（離開畫面被拿掉後還知道在哪裡），依位置排出順序、算出每一頁的上下界。
-  // X 把清單換成新的一批（按了 X 的「顯示 N 則新貼文」、重新整理）時，最上面那一則會變：回到第 1 頁重新記。
-  // 頁數記在這個分頁的記憶體裡：點進貼文再回上一頁還在同一頁；重新整理回到第 1 頁。
-  let pageSize = PAGE_SIZE;
-  function normPageSize(v) {
-    return Math.min(PAGE_MAX, Math.max(PAGE_MIN, Math.round(+v) || PAGE_SIZE));
-  }
-  // 清單（pageKey）→ { page, first: 最上面那一則, seq: [ID（依出現的先後）], known: Set, tops: Map(ID → 上緣), bottoms: Map(ID → 下緣), shownPage }
-  const pageStates = new Map();
-  const freshPages = () => ({ page: 0, first: null, seq: [], known: new Set(), tops: new Map(), bottoms: new Map(), shownPage: -1, settling: 0 });
-  const PAGE_SETTLE_MS = 1500;
-  const setAttr = (el, name, on) => {
-    if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on);
-  };
-  // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。
-  // /帳號/media 是圖片格狀，不分頁
-  const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|highlights|articles|superfollows))?\/?$/;
-  function pageKey() {
-    const u = pageUrl();
-    const path = u.pathname;
-    if (path === "/home") {
-      const list = tabList();
-      const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
-      const i = tabs.findIndex((el) => el.getAttribute("aria-selected") === "true");
-      if (i < 0) return null;
-      return "home|" + i + "|" + (topicKey(tabs[i]) || "");
-    }
-    if (path === "/search") return "search|" + u.search;
-    if (/^\/i\/lists\/\d+\/?$/.test(path)) return "list|" + path;
-    if (PROFILE_RE.test(path) && column() && column().querySelector('[data-testid="UserName"]')) return "profile|" + path;
-    return null;
-  }
-  let pager = null;
-  let pagedList = null; // 目前移動過的容器（換頁面時還原）
-  function clearPageShift() {
-    if (pagedList) {
-      pagedList.removeAttribute("data-xc-page");
-      pagedList.removeAttribute("data-xc-settling");
-      pagedList.style.removeProperty("--xc-page-top");
-      pagedList = null;
-    }
-  }
-  function renderPages() {
-    const key = pageKey();
-    const section = key ? timelineSection() : null;
-    const cells = section ? cellsInOrder(section) : [];
-    const list = cells[0] && cells[0].parentElement;
-    if (!list) {
-      clearPageShift();
-      if (pager && pager.parentElement) pager.remove();
-      return;
-    }
-    let st = pageStates.get(key);
-    if (!st) pageStates.set(key, (st = freshPages()));
-    // 清單被換成新的一批：最上面那一格在頁面上、而且第一則貼文不一樣了
-    if (cellTop(cells[0]) < 1) {
-      const firstArt = cells.map((c) => c.querySelector('article[data-testid="tweet"]')).find(Boolean);
-      const first = firstArt && postId(firstArt);
-      if (first) {
-        if (st.first && first !== st.first) pageStates.set(key, (st = freshPages()));
-        st.first = first;
-      }
-    }
-    // 順序用「第一次出現的先後」，不要每次依記下的位置重新排：
-    // 位置是在不同時間記的（X 之後會重新量高度），重新排的話順序會變，第 N 則換成別則，這一頁的上下界跟著跳（2026-12-02 量到）。
-    // X 只會往下載入新的格子（換成新的一批時上面會重設），所以新出現的依位置排好接在最後面就對了
-    const fresh = [];
-    const mounted = new Set();
-    const shifts = []; // 畫面上的貼文跟上次記下的位置差多少（X 重新量了上面貼文的高度）
-    for (const cell of cells) {
-      const art = cell.querySelector('article[data-testid="tweet"]');
-      const id = art && postId(art);
-      if (!id) continue;
-      const top = cellTop(cell);
-      mounted.add(id);
-      if (st.tops.has(id)) shifts.push(top - st.tops.get(id));
-      st.tops.set(id, top);
-      st.bottoms.set(id, Math.ceil(top + cell.offsetHeight));
-      if (!st.known.has(id)) {
-        st.known.add(id);
-        fresh.push([top, id]);
-      }
-    }
-    fresh.sort((a, b) => a[0] - b[0]);
-    for (const [, id] of fresh) st.seq.push(id);
-    const seq = st.seq;
-    const n = pageSize;
-    // 頁數超過已經載入的範圍（例如每頁的則數調大了）：退回最後一個有貼文的頁
-    while (st.page > 0 && seq.length <= st.page * n) st.page--;
-    // 這一頁從第一則的上緣開始、到最後一則的下緣為止（兩頁之間的推薦追蹤等格子不顯示）
-    const startId = st.page > 0 ? seq[st.page * n] : null;
-    // 第一則不在頁面上（剛按「上一頁」回到很前面的頁）：記下的位置是之前量的，X 後來重新量過上面的貼文就不準了
-    // （2026-12-02：差了 1242px，X 畫出那一則後才修正，畫面跳一大段）。
-    // 先用「畫面上的貼文平均移動了多少」推估，等它出現在頁面上再用實際位置
-    if (startId && !mounted.has(startId) && shifts.length) {
-      const sorted = shifts.slice().sort((a, b) => a - b);
-      const shift = sorted[Math.floor(sorted.length / 2)];
-      if (Math.abs(shift) > 1) {
-        st.tops.set(startId, st.tops.get(startId) + shift);
-        st.bottoms.set(startId, st.bottoms.get(startId) + shift);
-      }
-    }
-    // 換頁後到第一則出現在頁面上之前（最多 PAGE_SETTLE_MS），清單先不顯示，不讓還沒對準的內容閃一下
-    if (st.settling && (!startId || mounted.has(startId) || Date.now() - st.settling > PAGE_SETTLE_MS)) st.settling = 0;
-    setAttr(list, "data-xc-settling", !!st.settling);
-    const start = startId ? st.tops.get(startId) || 0 : 0;
-    const full = seq.length >= (st.page + 1) * n;
-    if (full) wantCut(list, st.bottoms.get(seq[(st.page + 1) * n - 1]));
-    // 上面：往上移到這一頁開始的位置
-    if (pagedList && pagedList !== list) clearPageShift();
-    if (start > 0) {
-      // 同一頁裡開始的位置變了（X 重新量了上一頁的貼文高度，這一頁第一則跟著上下移）：
-      // 容器跟著移，同時把捲動位置反方向調整同樣的距離，畫面上的貼文才不會跳。
-      // （瀏覽器自己的捲動錨定不會幫忙：容器的 margin 改變時捲動錨定會暫停）
-      const prev = st.shownPage === st.page && pagedList === list ? parseFloat(list.style.getPropertyValue("--xc-page-top")) : NaN;
-      pagedList = list;
-      if (!list.hasAttribute("data-xc-page")) list.setAttribute("data-xc-page", "");
-      const v = start + "px";
-      if (list.style.getPropertyValue("--xc-page-top") !== v) {
-        list.style.setProperty("--xc-page-top", v);
-        if (prev > 0 && window.scrollY > 0 && !st.settling) window.scrollBy(0, -(start - prev));
-      }
-    } else clearPageShift();
-    st.shownPage = st.page;
-    // 分頁按鈕：放在清單（section）後面；這一頁還在載入、而且是第 1 頁時不顯示
-    if (!pager) {
-      pager = document.createElement("nav");
-      pager.id = "xc-pager";
-      pager.className = "xc-own";
-      pager.innerHTML = '<button type="button" data-go="-1"></button><span></span><button type="button" data-go="1"></button>';
-      pager.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const btn = e.target.closest("button[data-go]");
-        if (!btn || btn.disabled) return;
-        const s2 = pageStates.get(pageKey());
-        if (!s2) return;
-        s2.page = Math.max(0, s2.page + Number(btn.dataset.go));
-        s2.settling = s2.page > 0 ? Date.now() : 0;
-        setTimeout(update, PAGE_SETTLE_MS + 50); // 時間到一定要再檢查一次，清單才不會一直藏著
-        update();
-        window.scrollTo({ top: 0, behavior: "instant" });
-        // 本來就在最上面時捲動位置沒變、不會有 scroll 事件，X 不知道要畫新的那一段，畫面一片空白（2026-12-02 量到）：自己發一個
-        window.dispatchEvent(new Event("scroll"));
-        requestAnimationFrame(() => window.dispatchEvent(new Event("scroll")));
-      });
-    }
-    const show = full || st.page > 0;
-    if (pager.hidden !== !show) pager.hidden = !show;
-    const [prev, label, next] = pager.children;
-    if (prev.disabled !== (st.page === 0)) prev.disabled = st.page === 0;
-    if (next.disabled !== !full) next.disabled = !full;
-    setText(prev, t("prev"));
-    setText(label, t("page", { n: st.page + 1 }));
-    setText(next, t("next"));
-    if (section.nextElementSibling !== pager) section.after(pager);
   }
 
   // ---------- 右側欄：「Today's News」和「What's happening」收在一個「顯示趨勢」後面 ----------
@@ -1731,20 +1745,15 @@
     setClass(root, "xc-tab-following", tab === "following");
     setClass(root, "xc-tab-list", tab === "list");
     setClass(root, "xc-tab-curated", tab === "curated");
-    // xc-trend：趨勢的貼文頁（首頁、故事頁的封鎖規則另外寫在 style.css）
     setClass(root, "xc-trend", surf === "trend");
     setClass(root, "xc-story", surf === "story");
-    // 對話框（發文、看圖）開著：自己的浮動元素（計數器、倒數按鈕）不要蓋在對話框上面（style.css）
+    // 對話框（發文、看圖）開著：自己的浮動元素（計數器）不要蓋在對話框上面（style.css）
     setClass(root, "xc-modal", modalOpen());
     setClass(root, "xc-wide", isWide());
     widenColumn();
-    if (budgets) setClass(root, "xc-blocked", locked()); // 額度關掉時 budget 是 null，不會鎖
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
     const inFollowing = surf === "following";
-    if (inFollowing && lastSurface !== "following") {
-      resetFollowingView();
-      enterFollowing();
-    }
+    if (inFollowing && lastSurface !== "following") enterFollowing();
     lastSurface = surf;
     // 停在算額度的地方：記下「最近還在看」，兩小時沒看才會重新開始
     const now = Date.now();
@@ -1767,15 +1776,18 @@
       if (root.style.getPropertyValue("--xc-fg") !== cs.color) root.style.setProperty("--xc-fg", cs.color);
       if (root.style.getPropertyValue("--xc-bg") !== cs.backgroundColor) root.style.setProperty("--xc-bg", cs.backgroundColor);
     }
-    const section = surf && surf !== "explore" ? timelineSection() : null;
-    observeArticles(section);
     renderStory(surf);
-    renderBudget(section, surf);
-    renderFollowing(section, surf);
+    let v = null;
+    try {
+      v = renderFeed();
+    } catch (err) {
+      console.error("[Doomn't] feed", err);
+    }
+    setClass(root, "xc-feed-on", !!v);
+    renderCounter(v);
     renderExplore(surf);
     renderSidebar();
     renderPostPage();
-    renderPages();
     hideMedia();
     applyCuts();
     scheduleUnlock();

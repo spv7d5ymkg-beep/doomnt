@@ -141,21 +141,19 @@
       if (p !== "/home") return {};
       const list = col && [...col.querySelectorAll('[role="tablist"]')].find((l) => l.querySelector('[role="tab"]'));
       const tabs = list ? q('[role="tab"]', list) : [];
-      // 額度用完時「為你推薦」的時間軸本來就藏著
-      const blockedNow =
-        root.classList.contains("xc-blocked") &&
-        !root.classList.contains("xc-tab-following") &&
-        !root.classList.contains("xc-tab-list");
       const articles = col ? q('section [data-testid="cellInnerDiv"] article[data-testid="tweet"]', col) : [];
+      // Doomn't 自己畫的清單（x/content.js 的 renderFeed）：X 原本的清單藏起來了，看自己的卡片
+      const feed = document.getElementById("xc-feed");
+      const cards = feed ? q(".xc-post", feed) : [];
       const hasId = (a) =>
         q("time", a).some((tm) => !tm.closest('div[role="link"]') && /\/status\/\d+/.test(tm.closest("a")?.getAttribute("href") || ""));
       return {
         // 分頁列：至少兩個分頁、有一個是選取的（x/content.js 靠這個分辨為你推薦／追蹤中）
         xTabs: tabs.length >= 2 && tabs.some((el) => el.getAttribute("aria-selected") === "true"),
         // 時間軸有貼文
-        xTimeline: blockedNow ? null : articles.length > 0,
-        // 貼文讀得到自己的 ID（計數和紅線都靠它）；多數貼文讀不到才算失敗（推廣貼文本來就沒有）
-        xPostId: articles.length < 3 ? null : articles.filter(hasId).length >= articles.length / 2,
+        xTimeline: cards.length > 0 || articles.length > 0 || (!!feed && !!feed.querySelector(".xc-feed-msg, #xc-block, .xc-caughtup")),
+        // X 原本的清單（自己的清單沒出來、照常顯示 X 的時）：貼文讀得到自己的 ID；多數貼文讀不到才算失敗（推廣貼文本來就沒有）
+        xPostId: feed || articles.length < 3 ? null : articles.filter(hasId).length >= articles.length / 2,
       };
     },
   };

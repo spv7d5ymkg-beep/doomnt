@@ -1,18 +1,12 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "2.56.4",
+  "version": "2.57.0",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "permissions": [
     "storage"
   ],
-  "host_permissions": [
-    "https://cdn.syndication.twimg.com/*"
-  ],
-  "background": {
-    "service_worker": "background.js"
-  },
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -80,6 +74,17 @@
         "common/health.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "x/hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
     },
     {
       "matches": [
