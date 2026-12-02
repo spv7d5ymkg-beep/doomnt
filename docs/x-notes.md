@@ -119,10 +119,15 @@
   （一起開時故事頁閒置量到 4.7 秒/10 秒，單獨量只有 0.1 秒）。
   另外：X 同時只會有一個下一頁的請求，如果它先前發的那個還扣在 x/hook.js（cursor 不是這次要的），推也不會再發。
 - **追蹤中**：第一則「上次以前看過」的貼文上面插 `.xc-feed-line`（「上次看到這裡」），之後的卡片 `.xc-old`（半透明），照常可以翻頁。
-- **按鈕**：卡片上的回覆、轉推、喜歡、書籤都是站內換頁打開貼文，記下 `hint = { id, key, path }`；貼文頁上那則（postId 對得上）的
-  `[role="group"] [data-testid="reply|retweet|unretweet|like|unlike|bookmark|removeBookmark"]` 加 `data-xc-hint`（橘色外框），
-  點了它或離開那一頁就拿掉。Doomn't 不按任何 X 的按鈕。
-- **卡片**：沒有頭像（避免圖片載入讓高度變）；內文用襯線字（Georgia／Songti TC）17px；引用的貼文是左邊一條線。
+- **按鈕**：2.60.0 卡片下有回覆、轉推、喜歡、書籤，都是打開貼文頁、把 X 自己的那顆按鈕框成橘色（`data-xc-hint`）。
+  使用者（2.60.1）：不需要框起來告訴我是哪顆，為什麼不能直接在清單上按？——能在清單上按的方法只有代按 X 自己的按鈕
+  （自己發動作要 x-client-transaction-id，見 2b），那則不在藏起來的 X 清單裡時得跳到貼文頁再跳回來。問過之後使用者選「拿掉這排按鈕」：
+  卡片只剩文字，要互動就點進貼文用 X 自己的按鈕。Doomn't 不按任何 X 的按鈕。
+- **卡片**：2.60.0 沒有頭像；2.60.1 使用者要「像 YouTube 一樣小小的放在名稱旁邊」：名稱前 18px 圓形（固定大小，圖片晚到高度也不變），
+  網址是 user_results 的 `avatar.image_url`（舊的是 `legacy.profile_image_url_https`），只收 pbs.twimg.com；引用的貼文也有。
+  X 自己的清單（回覆、通知）問過後也改成一樣：Tweet-User-Avatar 那一欄（40px，連對話串的連接線）`data-xc-avcol` 不顯示，
+  User-Name（flex row）加 `data-xc-av`，::before 畫 18px，圖片網址放 `--xc-av`。貼文頁那則本身不改。
+  內文用襯線字（Georgia／Songti TC）17px；引用的貼文是左邊一條線。
 - Explore、右欄（加寬時本來就不顯示）的趨勢照 X 原本的樣子。
 
 ## 3. Doomn't 的做法（x/content.js）

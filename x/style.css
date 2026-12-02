@@ -29,7 +29,7 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   color: var(--xc-fg, #0f1419);
   font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
 }
-/* 一則：作者那一行、文字（書的字體）、引用、按鈕列。沒有頭像和圖片 */
+/* 一則：作者那一行（小頭像、名稱、時間）、文字（書的字體）、引用。沒有圖片 */
 .xc-post {
   display: block;
   padding: 18px 20px 12px;
@@ -63,6 +63,16 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   font-size: 14px;
   white-space: nowrap;
 }
+/* 小頭像：18px 圓形，跟 YouTube 清單一樣放在名稱前面。固定大小，圖片晚到也不會讓卡片變高 */
+.xc-post-avatar {
+  flex: none;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(113, 118, 123, 0.25);
+  object-fit: cover;
+}
 .xc-post-name {
   overflow: hidden;
   font-weight: 700;
@@ -94,43 +104,23 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
 .xc-post-quote .xc-post-head {
   font-size: 13px;
 }
-.xc-post-quote .xc-post-name {
+.xc-post-quote /* 小頭像：18px 圓形，跟 YouTube 清單一樣放在名稱前面。固定大小，圖片晚到也不會讓卡片變高 */
+.xc-post-avatar {
+  flex: none;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(113, 118, 123, 0.25);
+  object-fit: cover;
+}
+.xc-post-name {
   color: var(--xc-fg, #0f1419);
   font-weight: 500;
 }
 .xc-post-quote .xc-post-text {
   margin-top: 2px;
   font-size: 15px;
-}
-/* 按鈕列：回覆、轉推、喜歡、書籤（文字＋數字）。都是打開貼文頁，X 自己的按鈕框起來（[data-xc-hint]） */
-.xc-post-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 8px -8px 0;
-}
-.xc-act {
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: rgb(113, 118, 123);
-  font: inherit;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.xc-act:hover {
-  background: rgba(113, 118, 123, 0.12);
-  color: var(--xc-fg, #0f1419);
-}
-/* 貼文頁上 X 自己的那顆按鈕（從卡片的按鈕打開時） */
-[data-xc-hint] {
-  border-radius: 999px !important;
-  outline: 2px solid #ff4f1a !important;
-  outline-offset: 2px;
 }
 /* 「追蹤中」：上次看到這裡 */
 .xc-feed-line {
@@ -219,7 +209,6 @@ html.xc-classic .xc-post-social,
 html.xc-classic .xc-post-meta,
 html.xc-classic .xc-post-emoji,
 html.xc-classic .xc-post-quote,
-html.xc-classic .xc-act,
 html.xc-classic .xc-feed-msg,
 html.xc-classic #xc-pager {
   color: rgb(136, 153, 166);
@@ -242,6 +231,19 @@ html.xc-classic #xc-pager {
    作者那一行（User-Name）的 data-xc-emoji 是圖示（🖼️×2 🎬 🔗），畫在時間後面 */
 [data-xc-media] {
   display: none !important;
+}
+/* 頭像跟 Doomn't 的卡片一樣（content.js 的 smallAvatar）：左邊那一欄（大頭像、對話串的連接線）不顯示，名稱前面畫 18px 的小頭像 */
+[data-xc-avcol] {
+  display: none !important;
+}
+[data-xc-av]::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--xc-av, none) center / cover, rgba(113, 118, 123, 0.25);
 }
 [data-xc-emoji]::after {
   content: attr(data-xc-emoji);

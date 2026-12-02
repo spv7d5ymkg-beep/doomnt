@@ -2,7 +2,7 @@
 // 1. 貼文清單由 Doomn't 自己畫：X 原本的清單整個藏起來，只從 X 拿資料（x/hook.js 幫忙）。首頁每個分頁、個人頁、列表、搜尋結果
 //    （包含點趨勢看到的貼文）、新聞故事底下的貼文都是這個清單。
 // 2. 不限則數：沒有額度、批次、倒數。清單分頁（預設每頁 20 則），想看就一直按「下一頁」，跟 YouTube 訂閱內容一樣。
-//    每一則只有文字：沒有頭像、圖片、影片，圖片影片換成作者那一行的小圖示（🖼️ 🎬 🔗 📊），點進貼文才看得到。
+//    每一則只有文字和名稱前的小頭像（18px）：沒有圖片、影片，圖片影片換成作者那一行的小圖示（🖼️ 🎬 🔗 📊），點進貼文才看得到。
 // 3. 「追蹤中」：上次看到的地方畫一條線（「上次看到這裡」），線下的舊貼文變淡，但照樣可以往下看。
 // 4. 按鈕：卡片上的回覆、轉推、喜歡、書籤都是打開那則貼文（X 自己的貼文頁），X 自己的那顆按鈕會框起來，
 //    由使用者自己按 X 的按鈕（X 的請求要帶它自己的程式算的防機器人驗證碼，Doomn't 不代發，也不替使用者按）。
@@ -277,13 +277,6 @@
     if (h < 24) return t("xAgoH", { n: h });
     return new Date(iso).toLocaleDateString(doomntI18n.lang === "en" ? "en-US" : "zh-TW", { month: "short", day: "numeric" });
   }
-  // 1234 → 1.2K、56789 → 57K、1234567 → 1.2M
-  function shortNum(v) {
-    const n = +v || 0;
-    if (n < 1000) return String(n);
-    const fmt = (x, unit) => (x < 10 ? x.toFixed(1).replace(/\.0$/, "") : String(Math.round(x))) + unit;
-    return n < 1e6 ? fmt(n / 1e3, "K") : fmt(n / 1e6, "M");
-  }
 
   // ---------- 從 X 拿資料（x/hook.js 在 X 的頁面環境裡幫忙） ----------
   // X 原本的清單整個藏起來，只拿資料、自己畫一份（使用者 2026-12-02：「把 X 當成完全不同的東西，只從它拿資料」）。
@@ -346,11 +339,15 @@
   }
   const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
   const unescape = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m]);
+  // 頭像：只收 X 自己圖片伺服器上的（_normal 是 48px，畫成 18px 在高解析度螢幕上也夠）
+  function avatarUrl(u) {
+    return typeof u === "string" && /^https:\/\/pbs\.twimg\.com\//.test(u) ? u : "";
+  }
   function userOf(r) {
     const u = (r.core && r.core.user_results && r.core.user_results.result) || {};
     const c = u.core || {};
     const l = u.legacy || {};
-    return { name: c.name || l.name || "", handle: c.screen_name || l.screen_name || "" };
+    return { name: c.name || l.name || "", handle: c.screen_name || l.screen_name || "", avatar: avatarUrl((u.avatar && u.avatar.image_url) || l.profile_image_url_https) };
   }
   function mediaOf(L) {
     const list = (L.extended_entities && L.extended_entities.media) || (L.entities && L.entities.media) || [];
@@ -401,6 +398,7 @@
       id: String(r.rest_id || L.id_str),
       handle: user.handle,
       name: user.name || user.handle,
+      avatar: user.avatar,
       time: L.created_at ? new Date(L.created_at).toISOString() : "",
       social: (social && social.text) || "",
       text: textOf(r),
@@ -409,9 +407,8 @@
       link: !!c.link,
       poll: !!c.poll,
       quote: quote
-        ? { name: quote.name, handle: quote.handle, text: quote.text, photos: quote.photos, video: quote.video, link: quote.link }
+        ? { name: quote.name, handle: quote.handle, avatar: quote.avatar, text: quote.text, photos: quote.photos, video: quote.video, link: quote.link }
         : null,
-      counts: { reply: L.reply_count || 0, repost: (L.retweet_count || 0) + (L.quote_count || 0), like: L.favorite_count || 0 },
     };
   }
   // instructions → { posts（依 X 的順序；推廣貼文、推薦追蹤等不要）, bottom（下一頁的 cursor） }
@@ -663,7 +660,7 @@
   }
 
   // ---------- 畫卡片 ----------
-  // 一則 = 作者那一行（名稱、@帳號 · 時間、小圖示）、文字、引用的貼文、按鈕列。沒有頭像、圖片、影片。
+  // 一則 = 作者那一行（小頭像、名稱、@帳號 · 時間、小圖示）、文字、引用的貼文。沒有圖片、影片。
   const EMOJI_PHOTO = "\u{1F5BC}️";
   const EMOJI_VIDEO = "\u{1F3AC}";
   const EMOJI_LINK = "\u{1F517}";
@@ -678,7 +675,13 @@
   }
   function headLine(p) {
     const head = el("div", "xc-post-head");
-    head.append(el("span", "xc-post-name", p.name), el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
+    // 小頭像（18px，跟 YouTube 清單一樣放在名稱前面）；舊的快取沒有網址就畫空的圓
+    const av = el("img", "xc-post-avatar");
+    av.alt = "";
+    av.loading = "lazy";
+    av.decoding = "async";
+    if (p.avatar) av.src = p.avatar;
+    head.append(av,el("span", "xc-post-name", p.name), el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
     const e = emojiOf(p);
     if (e) head.appendChild(el("span", "xc-post-emoji", e));
     return head;
@@ -689,35 +692,11 @@
     window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
   }
   const postHref = (p) => (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
-  // 打開貼文（hint = 要框起來的 X 按鈕：reply、repost、like、bookmark）。記下捲動位置，回來時捲回去
-  let hint = null; // { id, key, path }
-  function openPost(p, key) {
+  // 打開貼文：記下捲動位置，回來時捲回去
+  function openPost(p) {
     const v = views.get(shownKey);
     if (v) v.scrollY = window.scrollY;
-    hint = key ? { id: p.id, key, path: postHref(p) } : null;
     goTo(postHref(p));
-  }
-  // 按鈕列：回覆、轉推、喜歡（後面是數字）、書籤。都是打開貼文頁，X 自己的那顆按鈕會框起來（renderPostPage）
-  function actionBar(p) {
-    const bar = el("div", "xc-post-acts");
-    const button = (key, label, count) => {
-      const b = el("button", "xc-act", count == null ? label : label + " " + shortNum(count));
-      b.type = "button";
-      b.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openPost(p, key);
-      });
-      return b;
-    };
-    const c = p.counts || {};
-    bar.append(
-      button("reply", t("xReply"), c.reply),
-      button("repost", t("xRepost"), c.repost),
-      button("like", t("xLike"), c.like),
-      button("bookmark", t("xBookmark"), null),
-    );
-    return bar;
   }
   function postCard(p) {
     const a = el("a", "xc-post");
@@ -726,7 +705,7 @@
     a.addEventListener("click", (e) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      openPost(p, null);
+      openPost(p);
     });
     if (p.social) a.appendChild(el("div", "xc-post-social", p.social));
     a.appendChild(headLine(p));
@@ -737,7 +716,6 @@
       if (p.quote.text) q.appendChild(el("div", "xc-post-text", p.quote.text));
       a.appendChild(q);
     }
-    a.appendChild(actionBar(p));
     return a;
   }
 
@@ -961,14 +939,7 @@
   // 1. 回覆下面的推薦貼文（「Discover more／Sourced from across X」）拿掉。
   //    清單裡先是貼文本身和回覆（都是 article），接著一格只有 h2[role="heading"] 的標題（沒有 article），後面全是推薦貼文。
   //    不比對文字：以第一個「有標題、沒有 article」的格子為界，從那一格開始裁掉（X 也就不會再往下載入推薦貼文）。2026-11-28 量的。
-  // 2. 從卡片的按鈕打開的：X 自己的那顆按鈕（data-testid）框起來（data-xc-hint），按了或離開這頁就不框
   const isPostPage = () => /^\/[^/]+\/status\/\d+\/?$/.test(pageUrl().pathname);
-  const HINT_IDS = {
-    reply: ["reply"],
-    repost: ["retweet", "unretweet"],
-    like: ["like", "unlike"],
-    bookmark: ["bookmark", "removeBookmark"],
-  };
   let discoverPage = null; // 找到過標題的那一頁：往上捲很遠、標題那一格被虛擬清單拿掉時，維持上次的裁切
   let discoverList = null;
   function renderPostPage() {
@@ -983,28 +954,7 @@
       discoverList = head.parentElement;
       wantCut(discoverList, head);
     } else if (sec && discoverPage === path && discoverList && discoverList.isConnected) wantCut(discoverList, null);
-
-    if (hint && path !== hint.path) hint = null;
-    let target = null;
-    if (hint && sec) {
-      const art = [...sec.querySelectorAll('article[data-testid="tweet"]')].find((a) => postId(a) === hint.id);
-      if (art) {
-        for (const id of HINT_IDS[hint.key]) {
-          target = own(art, '[role="group"] [data-testid="' + id + '"]')[0] || null;
-          if (target) break;
-        }
-      }
-    }
-    for (const el of document.querySelectorAll("[data-xc-hint]")) if (el !== target) el.removeAttribute("data-xc-hint");
-    if (target && !target.hasAttribute("data-xc-hint")) target.setAttribute("data-xc-hint", "");
   }
-  document.addEventListener(
-    "click",
-    (e) => {
-      if (hint && e.target.closest && e.target.closest("[data-xc-hint]")) hint = null;
-    },
-    true,
-  );
 
   // ---------- 新聞故事頁：故事容器標起來，底下的貼文換成自己的清單 ----------
   function renderStory() {
@@ -1070,6 +1020,23 @@
       add(box, mediaEmoji(box));
     }
   }
+  // X 自己清單裡的貼文（回覆、通知等）的頭像改成跟 Doomn't 的卡片一樣：左邊那一欄（40px 頭像、對話串的連接線）不顯示，
+  // 名稱前面畫 18px 的小頭像（style.css 的 [data-xc-av]，圖片網址放在 --xc-av）。不搬動 X 的元素，只加屬性。
+  // 那一欄：從 Tweet-User-Avatar 往上爬，爬到再上一層就包含 User-Name 為止（2026-12-02 量：左欄 40px、右欄內容，flex row）
+  function smallAvatar(art, keep) {
+    const av = own(art, '[data-testid="Tweet-User-Avatar"]')[0];
+    const name = own(art, '[data-testid="User-Name"]')[0];
+    if (!av || !name) return;
+    let col = av;
+    while (col.parentElement && col.parentElement !== art && !col.parentElement.contains(name)) col = col.parentElement;
+    if (!col.parentElement || col.parentElement === art || col.contains(name)) return;
+    if (!col.hasAttribute("data-xc-avcol")) col.setAttribute("data-xc-avcol", "");
+    const img = av.querySelector('img[src^="https://pbs.twimg.com/"]');
+    const url = img ? 'url("' + img.src.replace(/["\\]/g, "") + '")' : "";
+    if (!name.hasAttribute("data-xc-av")) name.setAttribute("data-xc-av", "");
+    if (url && name.style.getPropertyValue("--xc-av") !== url) name.style.setProperty("--xc-av", url);
+    if (keep) keep.add(col).add(name);
+  }
   const focalId = () => (isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null);
   // 新加進頁面的貼文：在 MutationObserver 裡馬上藏（瀏覽器畫出來之前），不然貼文會先帶著圖片畫出來再變矮、畫面跳（2026-12-02 量到）
   function hideMediaNow(records) {
@@ -1087,6 +1054,7 @@
     const focal = focalId();
     for (const art of arts) {
       if ((focal && postId(art) === focal) || art.closest("[data-xc-xlist]")) continue; // 藏起來的 X 清單不用管
+      smallAvatar(art);
       const lines = new Map();
       scanArticle(art, (box, list) => {
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
@@ -1104,8 +1072,10 @@
     const focal = focalId();
     const boxes = new Set();
     const emojis = new Map(); // User-Name → [圖示, …]
+    const avs = new Set(); // 改成小頭像的左欄和 User-Name
     for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
       if ((focal && postId(art) === focal) || art.closest("[data-xc-xlist]")) continue; // 藏起來的 X 清單不用管
+      smallAvatar(art, avs);
       scanArticle(art, (box, list) => {
         boxes.add(box);
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
@@ -1114,6 +1084,9 @@
       });
     }
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
+    // 不再需要的（例如變成貼文頁的那則本身）：左欄和大頭像換回來
+    for (const el of document.querySelectorAll("[data-xc-avcol]")) if (!avs.has(el)) el.removeAttribute("data-xc-avcol");
+    for (const el of document.querySelectorAll("[data-xc-av]")) if (!avs.has(el)) el.removeAttribute("data-xc-av");
     for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
     for (const [line, list] of emojis) {
       const v = list.join(" ");
