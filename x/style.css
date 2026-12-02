@@ -490,6 +490,10 @@ html.xc-modal #xc-more-top {
   margin-top: calc(-1 * var(--xc-page-top)) !important;
   clip-path: inset(var(--xc-page-top) 0 0 0);
 }
+/* 換頁後還沒對準這一頁的第一則之前（最多 1.5 秒）先不顯示 */
+[data-xc-settling] {
+  visibility: hidden !important;
+}
 #xc-pager {
   display: flex;
   align-items: center;

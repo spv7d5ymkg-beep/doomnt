@@ -1308,7 +1308,11 @@
   }
   // 清單（pageKey）→ { page, first: 最上面那一則, seq: [ID（依出現的先後）], known: Set, tops: Map(ID → 上緣), bottoms: Map(ID → 下緣), shownPage }
   const pageStates = new Map();
-  const freshPages = () => ({ page: 0, first: null, seq: [], known: new Set(), tops: new Map(), bottoms: new Map(), shownPage: -1 });
+  const freshPages = () => ({ page: 0, first: null, seq: [], known: new Set(), tops: new Map(), bottoms: new Map(), shownPage: -1, settling: 0 });
+  const PAGE_SETTLE_MS = 1500;
+  const setAttr = (el, name, on) => {
+    if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on);
+  };
   // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。
   // /帳號/media 是圖片格狀，不分頁
   const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|highlights|articles|superfollows))?\/?$/;
@@ -1332,6 +1336,7 @@
   function clearPageShift() {
     if (pagedList) {
       pagedList.removeAttribute("data-xc-page");
+      pagedList.removeAttribute("data-xc-settling");
       pagedList.style.removeProperty("--xc-page-top");
       pagedList = null;
     }
@@ -1361,11 +1366,15 @@
     // 位置是在不同時間記的（X 之後會重新量高度），重新排的話順序會變，第 N 則換成別則，這一頁的上下界跟著跳（2026-12-02 量到）。
     // X 只會往下載入新的格子（換成新的一批時上面會重設），所以新出現的依位置排好接在最後面就對了
     const fresh = [];
+    const mounted = new Set();
+    const shifts = []; // 畫面上的貼文跟上次記下的位置差多少（X 重新量了上面貼文的高度）
     for (const cell of cells) {
       const art = cell.querySelector('article[data-testid="tweet"]');
       const id = art && postId(art);
       if (!id) continue;
       const top = cellTop(cell);
+      mounted.add(id);
+      if (st.tops.has(id)) shifts.push(top - st.tops.get(id));
       st.tops.set(id, top);
       st.bottoms.set(id, Math.ceil(top + cell.offsetHeight));
       if (!st.known.has(id)) {
@@ -1380,7 +1389,22 @@
     // 頁數超過已經載入的範圍（例如每頁的則數調大了）：退回最後一個有貼文的頁
     while (st.page > 0 && seq.length <= st.page * n) st.page--;
     // 這一頁從第一則的上緣開始、到最後一則的下緣為止（兩頁之間的推薦追蹤等格子不顯示）
-    const start = st.page > 0 ? st.tops.get(seq[st.page * n]) || 0 : 0;
+    const startId = st.page > 0 ? seq[st.page * n] : null;
+    // 第一則不在頁面上（剛按「上一頁」回到很前面的頁）：記下的位置是之前量的，X 後來重新量過上面的貼文就不準了
+    // （2026-12-02：差了 1242px，X 畫出那一則後才修正，畫面跳一大段）。
+    // 先用「畫面上的貼文平均移動了多少」推估，等它出現在頁面上再用實際位置
+    if (startId && !mounted.has(startId) && shifts.length) {
+      const sorted = shifts.slice().sort((a, b) => a - b);
+      const shift = sorted[Math.floor(sorted.length / 2)];
+      if (Math.abs(shift) > 1) {
+        st.tops.set(startId, st.tops.get(startId) + shift);
+        st.bottoms.set(startId, st.bottoms.get(startId) + shift);
+      }
+    }
+    // 換頁後到第一則出現在頁面上之前（最多 PAGE_SETTLE_MS），清單先不顯示，不讓還沒對準的內容閃一下
+    if (st.settling && (!startId || mounted.has(startId) || Date.now() - st.settling > PAGE_SETTLE_MS)) st.settling = 0;
+    setAttr(list, "data-xc-settling", !!st.settling);
+    const start = startId ? st.tops.get(startId) || 0 : 0;
     const full = seq.length >= (st.page + 1) * n;
     if (full) wantCut(list, st.bottoms.get(seq[(st.page + 1) * n - 1]));
     // 上面：往上移到這一頁開始的位置
@@ -1395,7 +1419,7 @@
       const v = start + "px";
       if (list.style.getPropertyValue("--xc-page-top") !== v) {
         list.style.setProperty("--xc-page-top", v);
-        if (prev > 0 && window.scrollY > 0) window.scrollBy(0, -(start - prev));
+        if (prev > 0 && window.scrollY > 0 && !st.settling) window.scrollBy(0, -(start - prev));
       }
     } else clearPageShift();
     st.shownPage = st.page;
@@ -1412,6 +1436,8 @@
         const s2 = pageStates.get(pageKey());
         if (!s2) return;
         s2.page = Math.max(0, s2.page + Number(btn.dataset.go));
+        s2.settling = s2.page > 0 ? Date.now() : 0;
+        setTimeout(update, PAGE_SETTLE_MS + 50); // 時間到一定要再檢查一次，清單才不會一直藏著
         update();
         window.scrollTo({ top: 0, behavior: "instant" });
       });
