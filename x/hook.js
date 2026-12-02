@@ -141,7 +141,8 @@
       const x = new XMLHttpRequest();
       x.__dxOwn = true;
       origOpen.call(x, req.m, url);
-      for (const [k, v] of Object.entries(req.h || {})) origSetHeader.call(x, k, v);
+      // x-client-transaction-id 是 X 自己的程式每個請求算的防機器人驗證碼：不拿舊的重用（首頁的時間軸沒有它也接受）
+      for (const [k, v] of Object.entries(req.h || {})) if (k.toLowerCase() !== "x-client-transaction-id") origSetHeader.call(x, k, v);
       x.withCredentials = true;
       x.onload = () => {
         let json = null;
@@ -185,13 +186,13 @@
       if (!ACTIONS.includes(op) || !lastHeaders) return reply(false, 0);
       const qid = (await loadQueryIds())[op];
       if (!qid) return reply(false, 0);
-      const send = (withTxn) =>
+      const send = () =>
         new Promise((resolve) => {
           const x = new XMLHttpRequest();
           x.__dxOwn = true;
           origOpen.call(x, "POST", location.origin + "/i/api/graphql/" + qid + "/" + op);
           for (const [k, v] of Object.entries(lastHeaders)) {
-            if (k.toLowerCase() === "x-client-transaction-id" && !withTxn) continue;
+            if (k.toLowerCase() === "x-client-transaction-id") continue; // X 的防機器人驗證碼：不重用
             origSetHeader.call(x, k, v);
           }
           if (!lastHeaders["content-type"]) origSetHeader.call(x, "content-type", "application/json");
@@ -209,8 +210,7 @@
           x.onerror = () => resolve({ ok: false, status: 0 });
           origSend.call(x, JSON.stringify({ variables: vars, queryId: qid }));
         });
-      let r = await send(false);
-      if (!r.ok && r.status === 404) r = await send(true);
+      const r = await send();
       reply(r.ok, r.status);
     } catch {
       reply(false, 0);
