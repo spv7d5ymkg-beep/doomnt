@@ -11,9 +11,6 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - Subscriptions are split into pages of 15 videos with "← Previous / Next →" buttons instead of endless scrolling
 - Text-only lists across the site: subscriptions, search results, channel pages, playlists, Watch Later, history, the You page and the playlist panel on the watch page drop thumbnails and playlist covers, one video per row (title; channel • views • upload time • length)
 - Subscriptions drop the "Most relevant" shelf; a red line separates today's uploads from earlier ones, labeled "EARLIER"
-- Post lists (home, profiles, lists, search results) show no images, videos or link preview images, just a small icon after the time in the author line (🖼️, 🖼️×3 for several, 🎬 video, 🔗 link); open a post to see them
-- These lists are split into pages of 50 posts with "← Previous / Next →" instead of endless scrolling; change the page size with a slider in the toolbar popup (10–100)
-- The right column (search box, trends, who to follow, Premium, footer links) is gone and the post column widens to fill the space, so each post is shorter (not on Messages; search from Explore on the left)
 - Avatars and channel banners still show; video rows get the channel's small avatar before its name. Blocks that feature other channels (featured channels, channels in search results) are one per row like videos, with the subscribe button next to the name
 - The top of a channel page (banner, channel info, tab bar) scrolls away with the page instead of collapsing in layers or overlapping the content below; hovering a video doesn't autoplay a preview
 - Removes recommended videos next to the player, end-screen suggestions and autoplay; turns off ambient mode (the glow around videos in dark mode)
@@ -45,14 +42,17 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 ## X
 
 - Algorithmic posts have separate budgets: 100 posts per round on For You, 50 on each pinned X topic, and 50 shared by trend and news posts. Once one fills up, no new posts show there for 2 hours (the loaded ones stay readable) and the end of the feed says when new posts return. Adjust the limits with sliders in the toolbar popup (10–200; raising one during a pause waits until it ends). The "Post limits" switch in the popup turns them all off (no cap, nothing counted, no news story cap; turning it back on resumes the old counts)
-- A post counts as soon as it loads, however fast you scroll; the same post never counts twice, reposts count, promoted posts and Who to follow don't
-- Posts you've seen this round are saved: after a refresh X serves new posts, so once the budget is used the feed stops with this round's posts listed in order; click one to open it (posts counted before a copy existed are fetched by ID from X's embed service, cdn.syndication.twimg.com; only the post ID is sent)
-- X's "Show N posts" button is replaced by a Doomn't countdown button: it shows how long until the next batch, then "Load 50 new posts" loads it
+- Doomn't draws the post lists itself: X's own list is hidden and Doomn't only takes the data from X (through your signed-in X, read-only), so the list no longer jumps around. This covers every Home tab, profiles, Lists, search results, trends and the posts under news stories. Cards are read-only; click one to open the post the way X does, and going back returns you to the same page and position
+- A post counts once it's shown in the list (as far as the page you've turned to); the same post never counts twice, reposts count, promoted posts and Who to follow are neither shown nor counted
+- Posts you've seen this round are saved: after a refresh X serves new posts, but the list still starts with this round's posts. Once the budget is used, the end of the list shows how long until more; after the pause, "Load 50 new posts" starts a new round
+- Images, videos and link preview images are left out; a small icon after the time shows what's there (🖼️, 🖼️×3 for several, 🎬 video, 🔗 link, 📊 poll), and you see them by opening the post. X's own lists elsewhere (replies, notifications) do the same
+- Lists are split into pages of 50 posts, shown only once a whole page has loaded, with "← Previous / Next →" instead of endless scrolling; change the page size with a slider in the toolbar popup (10–100). Feeds without a budget have "Show latest posts" at the top of page 1
+- The right column (search box, trends, who to follow, Premium, footer links) is gone and the post column widens to fill the space, so each post is shorter (not on Messages; search from Explore on the left)
 - The budget also starts over after 2 hours away from those feeds; a "12 / 50" counter shows while you're on them
 - Following, your pinned Lists, search, notifications, messages and post pages keep working during the pause; the pause screen links to the headlines
 - On a post's page, the recommended posts under the replies (Discover more) are hidden
 - Explore opens with just the search box; trends sit behind "Show trending" and show as plain headlines (top 10 trends, no images or post counts). The sidebar's news and trends are collapsed the same way
-- Up to 10 news stories every 2 hours (reopening one doesn't count again); a story shows its summary, and the posts under it sit behind "Show posts" and count toward the shared budget
+- Up to 10 news stories every 2 hours (reopening one doesn't count again); a story shows its summary, and the posts under it sit behind "Show posts" and count toward the trends & news budget
 - Following gets a red line where last visit's posts start; everything below it is hidden behind "You're caught up" (with a button to show them anyway). There is no line on your first visit
 - Click the Doomn't icon in the toolbar to see this round's count and when For You opens again (read-only, it can't be turned off)
 - Look switches (off by default): Classic Twitter theme brings back the old Dim night mode (navy background, Twitter blue, blue Tweet button) and the Helvetica font; Twemoji shows emoji with Twitter's open-source Twemoji designs (the font ships with the extension, nothing is loaded from other sites)

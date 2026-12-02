@@ -60,6 +60,27 @@
 - 推廣貼文：**沒有實際看到**。依印象它沒有 `<time>` 永久連結，所以拿不到 ID、不會被計算。
 - 推薦追蹤：`[data-testid="UserCell"]`，沒有 article，不會被計算（這次也沒在時間軸裡看到）。
 
+## 2b. 自己的貼文清單（2.57，2026-12-02）
+使用者：「把 X 當成完全不同的東西，只從它拿資料」。之前直接改 X 的虛擬清單（截斷、往上移、藏圖片）一直造成貼文跳動，所以改成：
+- **x/hook.js**（manifest 的 `"world": "MAIN"`、document_start）：包住 `XMLHttpRequest`（X 用 XHR，不是 fetch）。
+  - X 自己的 GraphQL 時間軸請求：回應（有 `"instructions"` 的）和請求樣板（網址、標頭、body）用 `window.postMessage({ dx: "resp" })` 交給 content.js。
+  - 擋 X 的下一頁：X 原本的清單 display: none 後會一直往下載入（9 秒 4 次）。content.js 送 `{ dx: "block", on: true }` 後，
+    帶 `cursor` 的時間軸請求先不送出、存起來（parked）；content.js 要下一頁時送 `{ dx: "release", cursor }`，對得上的那個才送出。
+  - 為什麼不自己照樣板重發：標頭 `x-client-transaction-id` 是 X 每個請求自己算的。HomeTimeline（POST）重用舊的照樣 200，
+    但 SearchTimeline（GET）重用會 404。所以下一頁一律用 X 自己發的請求；X 8 秒內都沒發才照樣板重發（`{ dx: "fetch" }`）。
+- **各地方用的請求**（`opMatches`）：為你推薦 = HomeTimeline（沒有 `tag`）、釘選的主題 = HomeTimeline（有 `tag`）、追蹤中 = HomeLatestTimeline、
+  列表 = ListLatestTweetsTimeline、搜尋和趨勢 = SearchTimeline、個人頁 = UserOriginalsTimeline／UserTweetsAndReplies（`User*`）、
+  新聞故事底下的貼文 = GenericTimelineById（Explore 的新聞列表也是這個，但沒有貼文，用「有沒有貼文」分開）。
+- **資料格式**：`instructions[]` → TimelineAddEntries.entries（`tweet-*`、對話串 `*-conversation-*` 的 `content.items[]`、`cursor-bottom-*`）、
+  TimelinePinEntry（個人頁置頂）。貼文 `tweet_results.result`（可能包一層 TweetWithVisibilityResults → `.tweet`）：
+  `legacy.full_text`＋`display_text_range`、`note_tweet`（長文）、`legacy.extended_entities.media[].type`（photo／video／animated_gif）、
+  `card.legacy.name`、`quoted_status_result`、`legacy.retweeted_status_result`（轉推）、作者 `core.user_results.result.core.{name,screen_name}`、
+  頭像 `.avatar.image_url`、數字 `legacy.{reply,retweet,quote,favorite}_count`、`views.count`。推廣貼文（`promotedMetadata`）不要。
+- **畫面**：X 的 section 加 `data-xc-xlist`（display: none），前面插 `#xc-feed`。卡片是 `<a href="/帳號/status/ID">`，
+  一般點擊改成 `history.pushState` + `popstate`（X 的路由會接手，不重新載入整頁，Doomn't 的狀態才留得住）。
+  從貼文回來時 X 會把捲動位置設回它自己的，所以 1.5 秒內多捲幾次回原本的位置。
+- 拿不到資料（6 秒內 X 沒有發第一批，例如擴充功能重新載入後 X 用快取）：照常顯示 X 原本的清單，不擋 X 的下一頁。
+
 ## 3. Doomn't 的做法（x/content.js）
 
 - 計算「看到」：IntersectionObserver（多個 threshold），至少 50% 在畫面裡、或是佔了半個畫面以上（很長的貼文）、停留 1 秒。
