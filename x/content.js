@@ -1440,6 +1440,9 @@
         setTimeout(update, PAGE_SETTLE_MS + 50); // 時間到一定要再檢查一次，清單才不會一直藏著
         update();
         window.scrollTo({ top: 0, behavior: "instant" });
+        // 本來就在最上面時捲動位置沒變、不會有 scroll 事件，X 不知道要畫新的那一段，畫面一片空白（2026-12-02 量到）：自己發一個
+        window.dispatchEvent(new Event("scroll"));
+        requestAnimationFrame(() => window.dispatchEvent(new Event("scroll")));
       });
     }
     const show = full || st.page > 0;
