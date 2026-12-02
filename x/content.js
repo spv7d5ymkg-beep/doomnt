@@ -1011,30 +1011,83 @@
   }
   // ---------- 卡片下面的按鈕：回覆、轉推（選單：轉推／引用）、喜歡、觀看數、書籤 ----------
   // 回覆、引用：打開 X 自己的發文視窗（/intent/post），發不發由使用者在 X 的視窗裡決定。
-  // 喜歡、轉推、書籤：請 x/hook.js 用 X 自己的動作送出（bridgeAct），畫面先變、失敗再變回來並顯示提示。
-  const pendingAct = new Map();
-  function bridgeAct(op, vars) {
-    return new Promise((resolve) => {
-      const id = "a" + ++fetchSeq + "-" + Math.random().toString(36).slice(2);
-      const timer = setTimeout(() => {
-        pendingAct.delete(id);
-        resolve(false);
-      }, FETCH_TIMEOUT_MS);
-      pendingAct.set(id, (d) => {
-        clearTimeout(timer);
-        resolve(!!d.ok);
-      });
-      window.postMessage({ dx: "act", id, op, vars }, location.origin);
-    });
-  }
-  window.addEventListener("message", (e) => {
-    if (e.source !== window || !e.data || e.data.dx !== "acted") return;
-    const cb = pendingAct.get(e.data.id);
-    if (cb) {
-      pendingAct.delete(e.data.id);
-      cb(e.data);
+  // 喜歡、轉推、書籤：由 X 自己的按鈕送出（X 的請求要帶它自己的程式算的防機器人驗證碼，Doomn't 不自己發）：
+  //   - 喜歡、轉推：藏起來的 X 原本的清單裡同一則貼文的按鈕（data-testid="like"／"unlike"、"retweet"／"unretweet"），直接按；
+  //     轉推會跳出 X 的選單，再按「轉推」（retweetConfirm／unretweetConfirm）。
+  //   - 書籤：X 的清單裡沒有書籤按鈕（在分享選單裡，選項沒有任何 data-testid），只有貼文頁有（data-testid="bookmark"／"removeBookmark"）：
+  //     畫面蓋上「處理中…」，用 X 自己的方式打開那則貼文、按它的書籤按鈕，再回到清單。X 的清單裡找不到那一則時，喜歡、轉推也這樣做。
+  //   畫面先變，X 的按鈕沒有變成按過的樣子（4 秒內）就變回來並顯示提示。
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const r = fn();
+      if (r) return r;
+      await sleep(100);
     }
-  });
+    return null;
+  }
+  const X_BUTTONS = {
+    liked: { on: "like", off: "unlike" },
+    reposted: { on: "retweet", off: "unretweet", confirmOn: "retweetConfirm", confirmOff: "unretweetConfirm" },
+    bookmarked: { on: "bookmark", off: "removeBookmark" },
+  };
+  function xArticle(id, within) {
+    if (!within) return null;
+    for (const a of within.querySelectorAll('article[data-testid="tweet"]')) if (postId(a) === id) return a;
+    return null;
+  }
+  // 按 X 自己的按鈕，等它變成按過的樣子
+  async function pressXButton(art, key, on) {
+    const spec = X_BUTTONS[key];
+    const want = on ? spec.on : spec.off;
+    const done = on ? spec.off : spec.on;
+    const btn = art.querySelector('[data-testid="' + want + '"]');
+    if (!btn) return !!art.querySelector('[data-testid="' + done + '"]'); // 本來就是那個狀態
+    root.classList.add("xc-acting"); // X 跳出來的選單先不顯示（style.css）
+    try {
+      btn.click();
+      const confirm = on ? spec.confirmOn : spec.confirmOff;
+      if (confirm) {
+        const c = await waitFor(() => document.querySelector('[data-testid="' + confirm + '"]'), 3000);
+        if (!c) return false;
+        c.click();
+      }
+      return !!(await waitFor(() => art.isConnected && art.querySelector('[data-testid="' + done + '"]'), 4000));
+    } finally {
+      root.classList.remove("xc-acting");
+    }
+  }
+  let busyEl = null;
+  let acting = false;
+  function busy(on) {
+    if (!busyEl) {
+      busyEl = el("div", "xc-own");
+      busyEl.id = "xc-busy";
+    }
+    setText(busyEl, t("xBusy"));
+    if (on && document.body && !busyEl.isConnected) document.body.appendChild(busyEl);
+    if (!on && busyEl.isConnected) busyEl.remove();
+  }
+  // 打開那則貼文的 X 頁面，按它的按鈕，再回到清單（回來時捲回原本的位置）
+  async function pressOnPostPage(p, key, on) {
+    const v = views.get(shownKey);
+    if (v) v.scrollY = window.scrollY;
+    busy(true);
+    let ok = false;
+    try {
+      goTo(postHref(p));
+      const art = await waitFor(() => {
+        const a = document.querySelector('article[tabindex="-1"]');
+        return a && postId(a) === p.id && a.querySelector('[role="group"] [data-testid="' + X_BUTTONS[key].on + '"], [role="group"] [data-testid="' + X_BUTTONS[key].off + '"]') ? a : null;
+      }, 8000);
+      if (art) ok = await pressXButton(art, key, on);
+    } finally {
+      history.back();
+      setTimeout(() => busy(false), 1200);
+    }
+    return ok;
+  }
   // 同一則貼文在清單裡、副本裡可能有好幾份：狀態一起改
   function samePosts(id) {
     const out = [];
@@ -1075,12 +1128,21 @@
     composeReturn = null;
     if (location.pathname + location.search !== back) goTo(back);
   }
-  async function toggle(p, key, onOp, offOp, countKey, vars) {
+  async function toggle(p, key, countKey) {
+    if (acting) return;
+    acting = true;
     const on = !p[key];
     setPostState(p.id, key, on, countKey);
     feedSig = "";
     update();
-    const ok = await bridgeAct(on ? onOp : offOp, vars(on));
+    let ok = false;
+    try {
+      const art = key !== "bookmarked" ? xArticle(p.id, hiddenList) : null;
+      ok = art ? await pressXButton(art, key, on) : await pressOnPostPage(p, key, on);
+    } catch (err) {
+      console.error("[Doomn't] button", err);
+    }
+    acting = false;
     if (!ok) {
       setPostState(p.id, key, !on, countKey);
       feedSig = "";
@@ -1109,11 +1171,7 @@
       });
       menuEl.appendChild(b);
     };
-    item(p.reposted ? t("xUndoRepost") : t("xRepost"), () =>
-      toggle(p, "reposted", "CreateRetweet", "DeleteRetweet", "repost", (on) =>
-        on ? { tweet_id: p.id, dark_request: false } : { source_tweet_id: p.id, dark_request: false },
-      ),
-    );
+    item(p.reposted ? t("xUndoRepost") : t("xRepost"), () => toggle(p, "reposted", "repost"));
     item(t("xQuote"), () =>
       openCompose("/intent/post?url=" + encodeURIComponent(location.origin + "/" + (p.handle || "i") + "/status/" + p.id)),
     );
@@ -1141,17 +1199,13 @@
     bar.append(
       button("reply", t("xReply"), p.counts.reply, false, () => openCompose("/intent/post?in_reply_to=" + p.id)),
       button("repost", t("xRepost"), p.counts.repost, p.reposted, (b) => repostMenu(p, b)),
-      button("like", t("xLike"), p.counts.like, p.liked, () =>
-        toggle(p, "liked", "FavoriteTweet", "UnfavoriteTweet", "like", () => ({ tweet_id: p.id })),
-      ),
+      button("like", t("xLike"), p.counts.like, p.liked, () => toggle(p, "liked", "like")),
     );
     const viewCount = el("span", "xc-act-views");
     viewCount.append(icon("views"), document.createTextNode(num(p.counts.views)));
     bar.appendChild(viewCount);
     bar.appendChild(
-      button("bookmark", t("xBookmark"), "", p.bookmarked, () =>
-        toggle(p, "bookmarked", "CreateBookmark", "DeleteBookmark", null, () => ({ tweet_id: p.id })),
-      ),
+      button("bookmark", t("xBookmark"), "", p.bookmarked, () => toggle(p, "bookmarked", null)),
     );
     return bar;
   }
@@ -1161,9 +1215,10 @@
     history.pushState({}, "", href);
     window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
   }
+  const postHref = (p) => (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
   function postCard(p) {
     const a = el("a", "xc-post");
-    a.href = (p.handle ? "/" + p.handle : "/i") + "/status/" + p.id;
+    a.href = postHref(p);
     a.dataset.id = p.id;
     a.addEventListener("click", (e) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

@@ -10,10 +10,6 @@
 //      x/content.js 要下一頁時（{ dx: "release", cursor }）才把 cursor 對得上的那一個送出去，回應照樣交給 X 和 x/content.js。
 //      這樣請求是 X 自己做的（帶 X 自己算的 x-client-transaction-id）：搜尋等請求照樣板重發會被 X 拒絕（404），X 自己發的才會過。
 //      第一批（沒有 cursor）照常送出，Doomn't 就是拿它來畫第一頁。不扣了（{ on: false }）就把存著的全部送出。
-//   4. 卡片上的按鈕（喜歡、轉推、書籤）：x/content.js 送 { dx: "act", op, vars }，這裡用 X 自己的 GraphQL 動作
-//      （FavoriteTweet、UnfavoriteTweet、CreateRetweet、DeleteRetweet、CreateBookmark、DeleteBookmark）送出，回傳 { dx: "acted", ok }。
-//      動作的 queryId 寫在 X 的主程式（abs.twimg.com/…/main.*.js）裡，第一次用到時讀一次；標頭用 X 最近一次自己發的 GraphQL 請求的。
-//      只有使用者在卡片上按了按鈕才會送。
 // x/content.js 還沒準備好之前收到的回應先存著（最多 20 個），收到 { dx: "hello" } 再一起送過去。
 (function () {
   if (window.__doomntXHook) return;
@@ -28,7 +24,6 @@
   let blockOn = false;
   const parked = []; // 扣住的 X 自己的下一頁：{ xhr, body, cursor }
   const wanted = new Set(); // x/content.js 要了、但 X 還沒發的 cursor：X 一發就直接送出
-  let lastHeaders = null; // X 最近一次自己發的 GraphQL 請求的標頭（按鈕的動作要用）
   let ready = false;
   const buffer = [];
 
@@ -66,7 +61,6 @@
   P.send = function (body) {
     const d = this.__dx;
     const op = d && !this.__dxOwn ? opOf(d.u) : null;
-    if (op && d.h.authorization) lastHeaders = Object.assign({}, d.h);
     if (op && TIMELINE_OP.test(op)) {
       const vars = varsOf(d.u, body);
       this.addEventListener("load", () => {
@@ -158,65 +152,6 @@
     }
   }
 
-  // ---------- 按鈕的動作 ----------
-  const ACTIONS = ["FavoriteTweet", "UnfavoriteTweet", "CreateRetweet", "DeleteRetweet", "CreateBookmark", "DeleteBookmark"];
-  let queryIds = null;
-  async function loadQueryIds() {
-    if (queryIds) return queryIds;
-    const found = {};
-    const urls = [...document.scripts]
-      .map((sc) => sc.src)
-      .concat(performance.getEntriesByType("resource").map((r) => r.name))
-      .filter((u) => /^https:\/\/abs\.twimg\.com\/responsive-web\/client-web\/main\.[\w.-]+\.js$/.test(u));
-    for (const u of [...new Set(urls)]) {
-      try {
-        const txt = await (await fetch(u)).text();
-        for (const op of ACTIONS) {
-          const m = new RegExp('queryId:"([\\w-]+)",operationName:"' + op + '"').exec(txt);
-          if (m) found[op] = m[1];
-        }
-      } catch {}
-    }
-    if (Object.keys(found).length) queryIds = found;
-    return found;
-  }
-  async function act(id, op, vars) {
-    const reply = (ok, status) => window.postMessage({ dx: "acted", id, ok, status }, location.origin);
-    try {
-      if (!ACTIONS.includes(op) || !lastHeaders) return reply(false, 0);
-      const qid = (await loadQueryIds())[op];
-      if (!qid) return reply(false, 0);
-      const send = () =>
-        new Promise((resolve) => {
-          const x = new XMLHttpRequest();
-          x.__dxOwn = true;
-          origOpen.call(x, "POST", location.origin + "/i/api/graphql/" + qid + "/" + op);
-          for (const [k, v] of Object.entries(lastHeaders)) {
-            if (k.toLowerCase() === "x-client-transaction-id") continue; // X 的防機器人驗證碼：不重用
-            origSetHeader.call(x, k, v);
-          }
-          if (!lastHeaders["content-type"]) origSetHeader.call(x, "content-type", "application/json");
-          x.withCredentials = true;
-          x.onload = () => {
-            let ok = x.status === 200;
-            try {
-              const j = JSON.parse(x.responseText);
-              if (j.errors && j.errors.length) ok = false;
-            } catch {
-              ok = false;
-            }
-            resolve({ ok, status: x.status });
-          };
-          x.onerror = () => resolve({ ok: false, status: 0 });
-          origSend.call(x, JSON.stringify({ variables: vars, queryId: qid }));
-        });
-      const r = await send();
-      reply(r.ok, r.status);
-    } catch {
-      reply(false, 0);
-    }
-  }
-
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || typeof e.data !== "object") return;
     const d = e.data;
@@ -227,7 +162,6 @@
       blockOn = !!d.on;
       if (!blockOn) releaseAll();
     } else if (d.dx === "release" && typeof d.cursor === "string") release(d.cursor);
-    else if (d.dx === "act" && typeof d.op === "string" && d.vars && typeof d.vars === "object") act(d.id, d.op, d.vars);
     else if (d.dx === "fetch" && d.req && typeof d.req.u === "string") {
       // 只代發 X 自己網站的 GraphQL 請求
       let u;

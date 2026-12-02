@@ -191,6 +191,23 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
 .xc-menu button:hover {
   background: rgba(113, 118, 123, 0.12);
 }
+/* 按 X 自己的轉推按鈕時，X 跳出來的選單先不顯示（content.js 的 pressXButton） */
+html.xc-acting [data-testid="Dropdown"],
+html.xc-acting [role="menu"] {
+  opacity: 0 !important;
+}
+/* 書籤等要打開貼文頁按 X 的按鈕：期間整個畫面蓋上「處理中…」 */
+#xc-busy {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--xc-bg, #fff);
+  color: rgb(113, 118, 123);
+  font: 400 15px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+}
 /* 按鈕沒有成功時的提示（畫面下方正中間） */
 #xc-toast {
   position: fixed;
