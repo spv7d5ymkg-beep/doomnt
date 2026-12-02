@@ -1042,8 +1042,11 @@
     const spec = X_BUTTONS[key];
     const want = on ? spec.on : spec.off;
     const done = on ? spec.off : spec.on;
-    const btn = art.querySelector('[data-testid="' + want + '"]');
-    if (!btn) return !!art.querySelector('[data-testid="' + done + '"]'); // 本來就是那個狀態
+    // X 先用快取畫出貼文、拿到最新資料後才改按鈕：看起來「本來就是那個狀態」時多等一下再確定
+    // （2026-12-02：移除書籤時貼文頁先顯示「沒有書籤」，Doomn't 以為已經移除、沒有按，結果書籤還在）
+    let btn = art.querySelector('[data-testid="' + want + '"]');
+    if (!btn) btn = await waitFor(() => art.isConnected && art.querySelector('[data-testid="' + want + '"]'), 2000);
+    if (!btn) return !!(art.isConnected && art.querySelector('[data-testid="' + done + '"]')); // 真的本來就是那個狀態
     root.classList.add("xc-acting"); // X 跳出來的選單先不顯示（style.css）
     try {
       btn.click();
@@ -1081,7 +1084,10 @@
         const a = document.querySelector('article[tabindex="-1"]');
         return a && postId(a) === p.id && a.querySelector('[role="group"] [data-testid="' + X_BUTTONS[key].on + '"], [role="group"] [data-testid="' + X_BUTTONS[key].off + '"]') ? a : null;
       }, 8000);
-      if (art) ok = await pressXButton(art, key, on);
+      if (art) {
+        await sleep(1200); // 等 X 拿到這則貼文的最新狀態（快取的書籤、喜歡狀態可能是舊的）
+        ok = await pressXButton(art, key, on);
+      }
     } finally {
       history.back();
       setTimeout(() => busy(false), 1200);
