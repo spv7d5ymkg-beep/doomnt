@@ -126,17 +126,7 @@
       const col = document.querySelector('[data-testid="primaryColumn"]');
       // 對話框（發文、看圖）開著時網址會變，底下的頁面不一定是網址說的那一頁：不檢查
       if (document.querySelector('[aria-modal="true"]')) return {};
-      // Explore：搜尋框、分頁列（nav）、內容（section）都找得到（收起「顯示趨勢」靠它們）
-      if (/^\/explore(\/|$)/.test(p)) {
-        return {
-          xExplore:
-            !!col &&
-            !!col.querySelector('[data-testid="SearchBox_Search_Input"]') &&
-            !!col.querySelector('nav[role="navigation"]') &&
-            !!col.querySelector("section"),
-        };
-      }
-      // 新聞故事頁：分頁列（nav）找得到（收起貼文、封鎖畫面靠它）
+      // 新聞故事頁：分頁列（nav）找得到（自己的貼文清單放在它後面）
       if (/^\/i\/trending\/\d+/.test(p)) return { xStory: !!document.querySelector("[data-xc-story]") };
       if (p !== "/home") return {};
       const list = col && [...col.querySelectorAll('[role="tablist"]')].find((l) => l.querySelector('[role="tab"]'));
@@ -151,7 +141,7 @@
         // 分頁列：至少兩個分頁、有一個是選取的（x/content.js 靠這個分辨為你推薦／追蹤中）
         xTabs: tabs.length >= 2 && tabs.some((el) => el.getAttribute("aria-selected") === "true"),
         // 時間軸有貼文
-        xTimeline: cards.length > 0 || articles.length > 0 || (!!feed && !!feed.querySelector(".xc-feed-msg, #xc-block, .xc-caughtup")),
+        xTimeline: cards.length > 0 || articles.length > 0 || (!!feed && !!feed.querySelector(".xc-feed-msg")),
         // X 原本的清單（自己的清單沒出來、照常顯示 X 的時）：貼文讀得到自己的 ID；多數貼文讀不到才算失敗（推廣貼文本來就沒有）
         xPostId: feed || articles.length < 3 ? null : articles.filter(hasId).length >= articles.length / 2,
       };
@@ -168,6 +158,7 @@
         const health = r.health && typeof r.health === "object" ? r.health : {};
         const mine = (health[site] = health[site] && typeof health[site] === "object" ? health[site] : {});
         const now = Date.now();
+        delete mine.xExplore; // 2.60.0 拿掉的檢查（Explore 不再收起來）
         for (const id of ids) {
           const ok = !!results[id];
           const old = mine[id] || {};

@@ -86,34 +86,11 @@
     <summary><span class="title">X</span><span class="health-dot" data-health-dot="x"></span></summary>
     <div class="group-body">
       <div class="health" data-health="x"></div>
-      <label class="row">
-        <span class="text">
-          <span class="title" data-i18n="xLimitsOnTitle">貼文額度</span>
-          <span class="desc" data-i18n="xLimitsOnDesc">關掉後為你推薦、主題、趨勢和新聞都不限則數，也不計數</span>
-        </span>
-        <input type="checkbox" id="xLimitsOn" role="switch">
-      </label>
-      <div class="row static" data-x-limits>
-        <span class="text">
-          <span class="title" data-i18n="xBudgetTitle">為你推薦</span>
-          <span class="desc" id="xBudgetDesc"></span>
-        </span>
-        <span class="budget-value" id="xBudget" aria-live="polite"></span>
-      </div>
-      <div class="row static limits" data-x-limits>
-        <span class="text">
-          <span class="title" data-i18n="xLimitsTitle">每一輪最多幾則（用完暫停 2 小時）</span>
-          <label class="limit"><span data-i18n="xLimitForYou">為你推薦</span><input type="range" id="xLimitForYou" min="10" max="200" step="10"><output for="xLimitForYou"></output></label>
-          <label class="limit"><span data-i18n="xLimitTopic">每個釘選的主題</span><input type="range" id="xLimitTopic" min="10" max="200" step="10"><output for="xLimitTopic"></output></label>
-          <label class="limit"><span data-i18n="xLimitNews">趨勢和新聞</span><input type="range" id="xLimitNews" min="10" max="200" step="10"><output for="xLimitNews"></output></label>
-          <span class="desc" data-i18n="xLimitNote">調小會立刻生效；暫停中調大要等這次暫停結束</span>
-        </span>
-      </div>
       <div class="row static limits">
         <span class="text">
           <span class="title" data-i18n="xPageTitle">貼文清單每頁幾則</span>
           <label class="limit"><span></span><input type="range" id="xPageSize" min="10" max="100" step="10"><output for="xPageSize"></output></label>
-          <span class="desc" data-i18n="xPageDesc">首頁、個人頁、列表和搜尋結果改成分頁；清單裡的圖片和影片換成作者旁邊的小圖示，點進貼文才看得到</span>
+          <span class="desc" data-i18n="xPageDesc">首頁、個人頁、列表、搜尋和新聞的貼文只顯示文字，一頁一頁翻；圖片和影片換成作者旁邊的小圖示，點進貼文才看得到</span>
         </span>
       </div>
       <label class="row">

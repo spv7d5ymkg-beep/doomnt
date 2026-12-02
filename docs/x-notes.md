@@ -87,7 +87,47 @@
   X 的頁面不能放進 iframe（試過，被擋）。回覆、引用用 `/intent/post?in_reply_to=ID`、`/intent/post?url=貼文網址`。
 - 拿不到資料（6 秒內 X 沒有發第一批，例如擴充功能重新載入後 X 用快取）：照常顯示 X 原本的清單，不擋 X 的下一頁。
 
+## 2c. 安靜的閱讀器（2.60，2026-12-02）
+使用者看過設計稿後決定：「全部重來」，安靜的閱讀器；額度和批次「feels limiting unlike instagram and youtube I can still browse」。
+- **拿掉**：所有額度（為你推薦、主題、趨勢和新聞）、冷卻、計數器、這一輪的副本（xRead）、新聞故事每 2 小時 10 則、Explore 和右欄的「顯示趨勢」收合、
+  故事頁的「顯示貼文」、「你已經看完了」（追蹤中紅線以下藏起來）、按鈕代按（藏起來的 X 清單的 like/retweet、貼文頁的 bookmark）。
+  舊的 storage 鍵（xBudgets、xLimits、xLimitsOn、xNews、xRead）和 localStorage 鍵第一次執行時清掉。
+- **清單**：每頁 20 則（xPageSize 預設，滑桿 10～100）。不再湊滿一頁才顯示：有幾則先畫幾則，底下「載入中…」；滿一頁後先在背景拿下一頁。
+  拿下一頁還是靠 x/hook.js 扣住 X 自己的請求、要的時候放行（GET 的搜尋、個人頁照樣板重發會 404，這部分沒辦法拿掉）。
+  2026-12-02 量：X 的首頁時間軸也改成 GET 了（HomeTimeline、HomeLatestTimeline），但照樣板重發照樣 200；
+  個人頁 UserOriginalsTimeline 重發也 200，只有 SearchTimeline 重發 404。所以「能不能重發」看請求的 op（`replayable`），不看 POST／GET；
+  「顯示最新貼文」除了搜尋都有。
+- **第 1 頁記下來**（`xFeedCache = { 地方的 key: { at, posts, sig } }`，最多 12 個地方）：整頁載入時先畫存著的（v.cached），
+  X 的第一批來了：還在最上面（scrollY ≤ 300）就直接換；已經往下捲了先放著（v.fresh），按「顯示最新貼文」或「下一頁」才換。
+  2026-12-02 量（首頁整頁載入）：分頁列 5.0 秒出現，X 的 section 7.9 秒才出現（大概是資料到了才畫），自己的清單 8.3 秒。
+  清單要放在 section 前面，所以首頁的存檔幾乎和新資料同時到，效果有限；X 先畫出 section 的地方才有用。
+- **故事頁**：只藏 section 的話，故事容器裡包著它的那一塊還有約 600px 的空白，改成藏容器裡包著 section 的那個子元素。
+  而且故事頁的 X 清單不能 display: none：X 的虛擬清單會一直重畫（3 秒只有 3 格畫面、5 秒裡 4.8 秒是長任務），
+  改用「高度 0 + overflow: clip + visibility: hidden」。個人頁（4 秒裡 7 秒長任務）、搜尋（3.3 秒）也一樣，首頁比較輕，
+  所以 `[data-xc-xlist]` 一律改成裁切。
+  但裁切時 X 不會自己要下一頁（它的格子有真實高度、畫面也捲不到），而搜尋的下一頁只能用 X 自己發的請求：
+  搜尋要下一頁的那幾秒加 `data-xc-pull`（display: none），X 發了、x/hook.js 放行、回來後再拿掉。
+  但光是 display: none，X 還是不發（量：第 3 頁以後等 16 秒都沒發，畫面停在「載入中」再變成「載入失敗」）；
+  display: none 之後再對 window 發一個 `resize` 事件，X 才會重新量清單、發下一頁的請求。
+  所以 pull 一開始推一次 resize，等的時候每 2 秒再推一次。
+  推了也不一定馬上發：量到從 pull 開始到 X 發出請求要 2.5～30 秒不等（合成的 scroll 事件也一樣慢），
+  所以搜尋每次最多等 30 秒（PULL_WAIT_MS），等不到之後 X 才送來的那一頁存在 xPages，下一輪直接接上。
+  因為一直先拿好下一頁，平常讀完一頁時下一頁多半已經到了。
+  2.60.0 實測（搜尋 matcha，一頁剛出來 3 秒就按下一頁）：第 2～5 頁各 12～32 秒才出來，沒有失敗、沒有重複；
+  首頁、個人頁、新聞故事同樣連翻 5 頁都在 0.5～1.6 秒內。
+- 量 long task 時同一時間只開一個 X 分頁：同網站的分頁共用一個 renderer，別的分頁的負載也會算進來
+  （一起開時故事頁閒置量到 4.7 秒/10 秒，單獨量只有 0.1 秒）。
+  另外：X 同時只會有一個下一頁的請求，如果它先前發的那個還扣在 x/hook.js（cursor 不是這次要的），推也不會再發。
+- **追蹤中**：第一則「上次以前看過」的貼文上面插 `.xc-feed-line`（「上次看到這裡」），之後的卡片 `.xc-old`（半透明），照常可以翻頁。
+- **按鈕**：卡片上的回覆、轉推、喜歡、書籤都是站內換頁打開貼文，記下 `hint = { id, key, path }`；貼文頁上那則（postId 對得上）的
+  `[role="group"] [data-testid="reply|retweet|unretweet|like|unlike|bookmark|removeBookmark"]` 加 `data-xc-hint`（橘色外框），
+  點了它或離開那一頁就拿掉。Doomn't 不按任何 X 的按鈕。
+- **卡片**：沒有頭像（避免圖片載入讓高度變）；內文用襯線字（Georgia／Songti TC）17px；引用的貼文是左邊一條線。
+- Explore、右欄（加寬時本來就不顯示）的趨勢照 X 原本的樣子。
+
 ## 3. Doomn't 的做法（x/content.js）
+
+（2.60.0 以前的做法：額度、副本、新聞上限、Explore 收起都已經拿掉，留著當紀錄。）
 
 - 計算「看到」：IntersectionObserver（多個 threshold），至少 50% 在畫面裡、或是佔了半個畫面以上（很長的貼文）、停留 1 秒。
   每次掃描時新的 article 才 observe，已經不在頁面上的 unobserve。

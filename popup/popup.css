@@ -302,23 +302,12 @@ select:focus-visible {
   color: var(--accent);
 }
 
-/* X「為你推薦」額度：只顯示狀態，不是開關 */
+/* 不是開關的列（X 每頁幾則的滑桿） */
 .row.static {
   cursor: default;
 }
-#xBudgetDesc {
-  white-space: pre-line;
-}
-.budget-value {
-  flex: none;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.budget-value.locked {
-  color: var(--accent);
-}
 
-/* X 的額度滑桿 */
+/* X 的滑桿 */
 .row.limits .text {
   gap: 6px;
 }
