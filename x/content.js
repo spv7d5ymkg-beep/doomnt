@@ -716,8 +716,48 @@
       if (p.quote.text) q.appendChild(el("div", "xc-post-text", p.quote.text));
       a.appendChild(q);
     }
+    const more = el("button", "xc-post-more");
+    more.type = "button";
+    more.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (expanded.has(p.id)) expanded.delete(p.id);
+      else expanded.add(p.id);
+      clampCard(a);
+    });
+    a.appendChild(more);
     return a;
   }
+  // 太長的貼文收起來：主文超過 8 行只顯示 6 行、引用的超過 4 行只顯示 3 行，卡片最後一個「展開／收起」（兩塊一起）。
+  // 行數要等畫上去才量得到（renderFeed 畫完、視窗大小變了再量一次）；收起時 scrollHeight 照樣是全文的高度。
+  const CLAMP = [
+    [".xc-post > .xc-post-text", 8, 6],
+    [".xc-post-quote > .xc-post-text", 4, 3],
+  ];
+  const expanded = new Set(); // 按過「展開」的貼文 ID（換頁、重畫時照樣展開）
+  function clampCard(card) {
+    let long = false;
+    for (const [sel, over, keep] of CLAMP) {
+      const text = card.querySelector(sel);
+      if (!text) continue;
+      const lh = parseFloat(getComputedStyle(text).lineHeight) || 1;
+      const isLong = text.scrollHeight / lh > over + 0.5;
+      text.style.setProperty("--xc-keep", String(keep));
+      text.toggleAttribute("data-xc-long", isLong);
+      long = long || isLong;
+    }
+    const open = expanded.has(card.dataset.id);
+    card.toggleAttribute("data-xc-open", long && open);
+    const more = card.querySelector(":scope > .xc-post-more");
+    if (more) {
+      more.hidden = !long;
+      more.textContent = t(open ? "xCollapse" : "xExpand");
+    }
+  }
+  const clampFeed = () => {
+    if (feedEl) for (const card of feedEl.querySelectorAll(".xc-post")) clampCard(card);
+  };
+  window.addEventListener("resize", () => requestAnimationFrame(clampFeed));
 
   // ---------- 畫整個清單：一頁 pageSize 則，有幾則先顯示幾則，最後是分頁按鈕 ----------
   let pageSize = PAGE_SIZE;
@@ -901,6 +941,7 @@
       else if (!pageItems.length) parts.push(feedMessage(t("xFeedEmpty")));
       if (v.page > 0 || !lastPage) parts.push(pagerEl(v, full && !lastPage));
       feedEl.replaceChildren(...parts);
+      clampFeed();
       observeCards(v.kind === "following" ? cards : []);
       if (v.scrollY != null) restoreScroll(v.scrollY);
       v.scrollY = null;

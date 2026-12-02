@@ -122,6 +122,31 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   margin-top: 2px;
   font-size: 15px;
 }
+/* 太長的貼文收起來（content.js 的 clampCard）：只顯示前 --xc-keep 行，卡片最後一個「展開／收起」 */
+.xc-post:not([data-xc-open]) .xc-post-text[data-xc-long] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--xc-keep, 6);
+  overflow: hidden;
+}
+.xc-post-more {
+  display: block;
+  margin: 6px 0 0 -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: rgb(29, 155, 240);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.xc-post-more[hidden] {
+  display: none;
+}
+.xc-post-more:hover {
+  background: rgba(29, 155, 240, 0.1);
+}
 /* 「追蹤中」：上次看到這裡 */
 .xc-feed-line {
   display: flex;

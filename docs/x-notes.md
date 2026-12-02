@@ -127,6 +127,9 @@
   網址是 user_results 的 `avatar.image_url`（舊的是 `legacy.profile_image_url_https`），只收 pbs.twimg.com；引用的貼文也有。
   X 自己的清單（回覆、通知）問過後也改成一樣：Tweet-User-Avatar 那一欄（40px，連對話串的連接線）`data-xc-avcol` 不顯示，
   User-Name（flex row）加 `data-xc-av`，::before 畫 18px，圖片網址放 `--xc-av`。貼文頁那則本身不改。
+- **太長的貼文**（2.61）：使用者要預設收起、加「展開」。問過後：主文超過 8 行留 6 行、引用的超過 4 行留 3 行（-webkit-line-clamp），
+  卡片最後一個「展開／收起」兩塊一起，在清單裡展開。行數 = scrollHeight ÷ line-height，畫完和 resize 時量（收起時 scrollHeight 還是全文高度）；
+  展開過的 ID 記在 expanded，換頁回來照樣展開。
   內文用襯線字（Georgia／Songti TC）17px；引用的貼文是左邊一條線。
 - Explore、右欄（加寬時本來就不顯示）的趨勢照 X 原本的樣子。
 
