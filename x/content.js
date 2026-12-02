@@ -349,16 +349,44 @@
     const l = u.legacy || {};
     return { name: c.name || l.name || "", handle: c.screen_name || l.screen_name || "", avatar: avatarUrl((u.avatar && u.avatar.image_url) || l.profile_image_url_https) };
   }
+  // 預覽小視窗用的網址只收 X 自己的圖片、影片伺服器
+  const pbsUrl = (u) => (typeof u === "string" && /^https:\/\/pbs\.twimg\.com\//.test(u) ? u : "");
+  const vidUrl = (u) => (typeof u === "string" && /^https:\/\/video\.twimg\.com\//.test(u) ? u : "");
+  // 圖片、影片：數量（小圖示）和預覽用的網址。影片挑位元率最低的 mp4（小視窗只有幾百 px 寬）
   function mediaOf(L) {
     const list = (L.extended_entities && L.extended_entities.media) || (L.entities && L.entities.media) || [];
-    return { photos: list.filter((m) => m.type === "photo").length, video: list.some((m) => m.type === "video" || m.type === "animated_gif") };
+    const items = [];
+    for (const m of list) {
+      const img = pbsUrl(m.media_url_https);
+      if (!img) continue;
+      const o = m.original_info || {};
+      const item = { img, w: o.width || 0, h: o.height || 0 };
+      if (m.type === "video" || m.type === "animated_gif") {
+        const mp4 = ((m.video_info && m.video_info.variants) || [])
+          .filter((x) => x.content_type === "video/mp4" && vidUrl(x.url))
+          .sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0));
+        item.video = mp4.length ? mp4[0].url : "";
+      }
+      items.push(item);
+    }
+    return { photos: list.filter((m) => m.type === "photo").length, video: list.some((m) => m.type === "video" || m.type === "animated_gif"), items };
   }
+  // 連結預覽、投票、影片卡（YouTube 等）。連結預覽的大圖和標題給預覽小視窗用
   function cardOf(r) {
-    const name = (r.card && r.card.legacy && r.card.legacy.name) || "";
+    const legacy = (r.card && r.card.legacy) || {};
+    const name = legacy.name || "";
     if (!name) return {};
     if (/^poll/.test(name)) return { poll: true };
-    if (/player|video/.test(name)) return { video: true };
-    return { link: true };
+    const vals = {};
+    for (const b of legacy.binding_values || []) if (b && b.key && b.value) vals[b.key] = b.value;
+    const str = (k) => (vals[k] && typeof vals[k].string_value === "string" ? vals[k].string_value : "");
+    const imgKey = ["photo_image_full_size_large", "summary_photo_image_large", "player_image_large", "thumbnail_image_large", "thumbnail_image"].find(
+      (k) => vals[k] && vals[k].image_value && pbsUrl(vals[k].image_value.url),
+    );
+    const iv = imgKey ? vals[imgKey].image_value : null;
+    const card = { title: str("title"), domain: str("vanity_url") || str("domain"), img: iv ? iv.url : "", w: (iv && iv.width) || 0, h: (iv && iv.height) || 0 };
+    if (/player|video/.test(name)) return { video: true, card };
+    return { link: true, card };
   }
   function textOf(r) {
     const L = r.legacy;
@@ -406,8 +434,20 @@
       video: m.video || !!c.video,
       link: !!c.link,
       poll: !!c.poll,
+      media: m.items,
+      card: c.card && (c.card.img || c.card.title) ? c.card : null,
       quote: quote
-        ? { name: quote.name, handle: quote.handle, avatar: quote.avatar, text: quote.text, photos: quote.photos, video: quote.video, link: quote.link }
+        ? {
+            name: quote.name,
+            handle: quote.handle,
+            avatar: quote.avatar,
+            text: quote.text,
+            photos: quote.photos,
+            video: quote.video,
+            link: quote.link,
+            media: quote.media,
+            card: quote.card,
+          }
         : null,
     };
   }
@@ -665,13 +705,27 @@
   const EMOJI_VIDEO = "\u{1F3AC}";
   const EMOJI_LINK = "\u{1F517}";
   const EMOJI_POLL = "\u{1F4CA}";
+  // 作者那一行最後的小圖示。圖片影片（🖼️ 🎬）和連結（🔗）各是一塊，滑鼠停上去跳出預覽（pv = 預覽小視窗的內容）
   function emojiOf(p) {
-    const parts = [];
-    if (p.photos) parts.push(EMOJI_PHOTO + (p.photos > 1 ? "×" + p.photos : ""));
-    if (p.video) parts.push(EMOJI_VIDEO);
-    if (p.link) parts.push(EMOJI_LINK);
-    if (p.poll) parts.push(EMOJI_POLL);
-    return parts.join(" ");
+    const box = el("span", "xc-post-emoji");
+    const part = (text, pv) => {
+      const s = el("span", "", text);
+      if (pv) {
+        s.setAttribute("data-xc-pv", "");
+        s.xcPv = pv;
+      }
+      if (box.firstChild) box.append(" ");
+      box.appendChild(s);
+    };
+    const media = [];
+    if (p.photos) media.push(EMOJI_PHOTO + (p.photos > 1 ? "×" + p.photos : ""));
+    if (p.video) media.push(EMOJI_VIDEO);
+    const items = Array.isArray(p.media) ? p.media : [];
+    // 影片卡（YouTube 等）的 🎬：沒有貼文自己的影片時，預覽連結卡的大圖
+    if (media.length) part(media.join(" "), items.length ? { items } : p.video && p.card ? { card: p.card } : null);
+    if (p.link) part(EMOJI_LINK, p.card ? { card: p.card } : null);
+    if (p.poll) part(EMOJI_POLL, null);
+    return box.firstChild ? box : null;
   }
   function headLine(p) {
     const head = el("div", "xc-post-head");
@@ -681,9 +735,9 @@
     av.loading = "lazy";
     av.decoding = "async";
     if (p.avatar) av.src = p.avatar;
-    head.append(av,el("span", "xc-post-name", p.name), el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
+    head.append(av, el("span", "xc-post-name", p.name), el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
     const e = emojiOf(p);
-    if (e) head.appendChild(el("span", "xc-post-emoji", e));
+    if (e) head.appendChild(e);
     return head;
   }
   // X 的網址：站內換頁（不重新載入整頁），Doomn't 的清單狀態才留得住；按著 Cmd／Ctrl 等照瀏覽器原本的方式開新分頁
@@ -758,6 +812,130 @@
     if (feedEl) for (const card of feedEl.querySelectorAll(".xc-post")) clampCard(card);
   };
   window.addEventListener("resize", () => requestAnimationFrame(clampFeed));
+
+  // ---------- 圖片、影片、連結的預覽小視窗：滑鼠停在小圖示上 ----------
+  // 內容 pv = { items: [{ img, w, h, video }], card: { img, title, domain, w, h } }。影片靜音自動播放、重複播；
+  // 沒有 mp4 網址的（X 自己清單裡的影片是 blob:）只放封面加 ▶。小視窗不接滑鼠（pointer-events: none），移開就關。
+  // Doomn't 的卡片：小圖示的 span 上有 xcPv；X 自己的清單（回覆、通知）：User-Name 的 ::after，從藏起來的那幾塊拿網址（mediaPv）
+  const PV_DELAY_MS = 200;
+  let pvEl = null;
+  let pvAnchor = null;
+  let pvTimer = 0;
+  function pvMedia(it) {
+    if (it.video) {
+      const v = document.createElement("video");
+      v.muted = true;
+      v.autoplay = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.preload = "auto";
+      if (it.img) v.poster = it.img;
+      v.src = it.video;
+      return v;
+    }
+    const img = el("img");
+    img.alt = "";
+    img.decoding = "async";
+    // X 的圖片：?name=small 是 680px 寬的版本（原本的網址沒有參數時才加）
+    img.src = /\/media\//.test(it.img) && !it.img.includes("?") ? it.img + "?name=small" : it.img;
+    return img;
+  }
+  function buildPreview(pv) {
+    const box = el("div");
+    box.id = "xc-preview";
+    const items = (pv.items || []).slice(0, 4);
+    if (items.length) {
+      const grid = el("div", "xc-pv-grid");
+      grid.dataset.n = String(items.length);
+      for (const it of items) {
+        const cell = el("div", "xc-pv-cell");
+        if (items.length === 1 && it.w && it.h) cell.style.aspectRatio = String(Math.min(2, Math.max(0.6, it.w / it.h)));
+        cell.appendChild(pvMedia(it));
+        if (it.poster) cell.appendChild(el("span", "xc-pv-play", "▶"));
+        grid.appendChild(cell);
+      }
+      box.appendChild(grid);
+    } else if (pv.card) {
+      const c = pv.card;
+      if (c.img) {
+        const cell = el("div", "xc-pv-cell");
+        cell.style.aspectRatio = c.w && c.h ? String(Math.min(2, Math.max(0.6, c.w / c.h))) : "1.91";
+        cell.appendChild(pvMedia({ img: c.img }));
+        box.appendChild(cell);
+      }
+      if (c.title) box.appendChild(el("div", "xc-pv-title", c.title));
+      if (c.domain) box.appendChild(el("div", "xc-pv-domain", c.domain));
+    }
+    return box.firstChild ? box : null;
+  }
+  function hidePreview() {
+    clearTimeout(pvTimer);
+    pvAnchor = null;
+    if (pvEl) pvEl.remove();
+    pvEl = null;
+  }
+  // rect = 小圖示的位置（X 清單的 ::after 沒有元素，所以傳位置）
+  function showPreview(anchor, pv, rect) {
+    if (pvAnchor === anchor) return;
+    hidePreview();
+    pvAnchor = anchor;
+    pvTimer = setTimeout(() => {
+      if (pvAnchor !== anchor || !anchor.isConnected) return;
+      const box = buildPreview(pv);
+      if (!box) return;
+      pvEl = box;
+      document.body.appendChild(box);
+      // 放在小圖示下面，下面放不下就放上面；左右不超出視窗
+      const w = box.offsetWidth;
+      const h = box.offsetHeight;
+      const gap = 8;
+      let top = rect.bottom + gap;
+      if (top + h > innerHeight - gap && rect.top - gap - h > gap) top = rect.top - gap - h;
+      const left = Math.max(gap, Math.min(rect.left, innerWidth - w - gap));
+      box.style.top = Math.max(gap, top) + "px";
+      box.style.left = left + "px";
+    }, PV_DELAY_MS);
+  }
+  document.addEventListener(
+    "mouseover",
+    (e) => {
+      const s = e.target.closest && e.target.closest("[data-xc-pv]");
+      if (s && s.xcPv) showPreview(s, s.xcPv, s.getBoundingClientRect());
+    },
+    true,
+  );
+  document.addEventListener(
+    "mouseout",
+    (e) => {
+      if (!pvAnchor || pvAnchor.nodeType !== 1 || !pvAnchor.hasAttribute("data-xc-pv")) return;
+      if (e.relatedTarget && pvAnchor.contains(e.relatedTarget)) return;
+      if (e.target === pvAnchor || pvAnchor.contains(e.target)) hidePreview();
+    },
+    true,
+  );
+  // X 自己的清單：User-Name 最後面的 ::after 是小圖示（[data-xc-emoji]），滑鼠超過最後一個子元素的右邊就算停在上面
+  document.addEventListener(
+    "mousemove",
+    (e) => {
+      const line = e.target.closest && e.target.closest("[data-xc-emoji]");
+      if (!line) {
+        if (pvAnchor && pvAnchor.hasAttribute && pvAnchor.hasAttribute("data-xc-emoji")) hidePreview();
+        return;
+      }
+      const last = line.lastElementChild;
+      const lr = line.getBoundingClientRect();
+      const x0 = last ? last.getBoundingClientRect().right : lr.left;
+      if (e.clientX < x0) {
+        if (pvAnchor === line) hidePreview();
+        return;
+      }
+      if (pvAnchor === line) return;
+      const pv = mediaPv(emojiBoxes.get(line) || []);
+      if (pv) showPreview(line, pv, { left: x0, right: lr.right, top: lr.top, bottom: lr.bottom });
+    },
+    true,
+  );
+  window.addEventListener("scroll", () => pvEl && hidePreview(), { passive: true });
 
   // ---------- 畫整個清單：一頁 pageSize 則，有幾則先顯示幾則，最後是分頁按鈕 ----------
   let pageSize = PAGE_SIZE;
@@ -1042,6 +1220,37 @@
     if (quote && art.contains(quote)) return quote.querySelector('[data-testid="User-Name"]');
     return own(art, '[data-testid="User-Name"]')[0] || null;
   }
+  // X 自己清單的預覽：User-Name → 藏起來的那幾塊（hideMedia 記下），從裡面拿圖片和影片的網址
+  const emojiBoxes = new WeakMap();
+  function videoItem(v) {
+    const img = pbsUrl(v.getAttribute("poster") || "");
+    const video = vidUrl(v.getAttribute("src") || ""); // GIF 是 mp4 網址；一般影片是 blob:（X 自己的播放器），只能放封面
+    return video ? { img, video } : img ? { img, poster: true } : null;
+  }
+  function mediaPv(boxes) {
+    const items = [];
+    let card = null;
+    for (const box of boxes) {
+      if (!box.isConnected) continue;
+      const cw = box.closest('[data-testid="card.wrapper"]') || (box.matches('[data-testid="card.wrapper"]') ? box : null);
+      if (cw) {
+        const v = cw.querySelector("video");
+        const img = cw.querySelector('img[src^="https://pbs.twimg.com/"]');
+        if (v) items.push(videoItem(v));
+        else if (img && !card) card = { img: img.src };
+        continue;
+      }
+      const photos = box.querySelectorAll('[data-testid="tweetPhoto"]');
+      for (const ph of photos) {
+        const v = ph.querySelector("video");
+        const img = ph.querySelector('img[src^="https://pbs.twimg.com/"]');
+        items.push(v ? videoItem(v) : img ? { img: img.src } : null);
+      }
+      if (!photos.length) for (const v of box.querySelectorAll("video")) items.push(videoItem(v));
+    }
+    const ok = items.filter(Boolean);
+    return ok.length ? { items: ok } : card ? { card } : null;
+  }
   function scanArticle(art, add) {
     for (const card of art.querySelectorAll('[data-testid="card.wrapper"]')) {
       const small = card.querySelector('[data-testid="card.layoutSmall.media"]');
@@ -1097,11 +1306,16 @@
       if ((focal && postId(art) === focal) || art.closest("[data-xc-xlist]")) continue; // 藏起來的 X 清單不用管
       smallAvatar(art);
       const lines = new Map();
+      const lineBoxes = new Map();
       scanArticle(art, (box, list) => {
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
         const line = list.length && nameLineOf(box, art);
-        if (line) lines.set(line, (lines.get(line) || []).concat(list));
+        if (line) {
+          lines.set(line, (lines.get(line) || []).concat(list));
+          lineBoxes.set(line, (lineBoxes.get(line) || []).concat([box]));
+        }
       });
+      for (const [line, boxes] of lineBoxes) emojiBoxes.set(line, boxes);
       for (const [line, list] of lines) {
         const v = list.join(" ");
         if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
@@ -1114,6 +1328,7 @@
     const boxes = new Set();
     const emojis = new Map(); // User-Name → [圖示, …]
     const avs = new Set(); // 改成小頭像的左欄和 User-Name
+    const lineBoxes = new Map(); // User-Name → 藏起來的那幾塊（預覽小視窗用）
     for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
       if ((focal && postId(art) === focal) || art.closest("[data-xc-xlist]")) continue; // 藏起來的 X 清單不用管
       smallAvatar(art, avs);
@@ -1121,7 +1336,10 @@
         boxes.add(box);
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
         const line = list.length && nameLineOf(box, art);
-        if (line) emojis.set(line, (emojis.get(line) || []).concat(list));
+        if (line) {
+          emojis.set(line, (emojis.get(line) || []).concat(list));
+          lineBoxes.set(line, (lineBoxes.get(line) || []).concat([box]));
+        }
       });
     }
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
@@ -1129,6 +1347,7 @@
     for (const el of document.querySelectorAll("[data-xc-avcol]")) if (!avs.has(el)) el.removeAttribute("data-xc-avcol");
     for (const el of document.querySelectorAll("[data-xc-av]")) if (!avs.has(el)) el.removeAttribute("data-xc-av");
     for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
+    for (const [line, boxes] of lineBoxes) emojiBoxes.set(line, boxes);
     for (const [line, list] of emojis) {
       const v = list.join(" ");
       if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
@@ -1313,6 +1532,7 @@
   let lastSurface = null;
   function update() {
     if (dead) return;
+    if (pvAnchor && !pvAnchor.isConnected) hidePreview(); // 小圖示被換掉了（換頁、重畫）：預覽一起關
     const home = isHome();
     const surf = (surface = home ? currentTab() : null);
     setClass(root, "xc-home", home);

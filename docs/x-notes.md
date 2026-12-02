@@ -130,6 +130,12 @@
 - **太長的貼文**（2.61）：使用者要預設收起、加「展開」。問過後：主文超過 8 行留 6 行、引用的超過 4 行留 3 行（-webkit-line-clamp），
   卡片最後一個「展開／收起」兩塊一起，在清單裡展開。行數 = scrollHeight ÷ line-height，畫完和 resize 時量（收起時 scrollHeight 還是全文高度）；
   展開過的 ID 記在 expanded，換頁回來照樣展開。
+- **預覽小視窗**（2.62）：使用者要「停在小圖示上看圖片影片」。問過後：影片靜音自動播放、多張排成格子，引用的貼文、🔗 連結、X 自己的清單都要。
+  卡片：GraphQL 的 `extended_entities.media`（`media_url_https`、`original_info`、`video_info.variants` 挑位元率最低的 mp4）、
+  `card.legacy.binding_values`（title、vanity_url／domain、*_image_large 的 image_value）。網址只收 pbs.twimg.com、video.twimg.com。
+  X 自己的清單：小圖示是 User-Name 的 ::after，沒有元素，所以滑鼠超過最後一個子元素的右邊就算停在上面；
+  圖片從藏起來那塊的 `tweetPhoto img` 拿，影片看 `video` 的 src：GIF 是 video.twimg.com 的 mp4（能播），一般影片是 blob:（X 自己的播放器，
+  2026-12-02 量到藏起來時照樣載入），只能放 poster 加 ▶。
   內文用襯線字（Georgia／Songti TC）17px；引用的貼文是左邊一條線。
 - Explore、右欄（加寬時本來就不顯示）的趨勢照 X 原本的樣子。
 
