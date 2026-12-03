@@ -38,10 +38,13 @@ jobs:
           xcrun safari-web-extension-converter build/ext \
             --ios-only --swift --copy-resources \
             --app-name "Doomnt" \
-            --bundle-identifier io.github.spv7d5ymkg-beep.doomnt \
+            --bundle-identifier com.doomnt.ios \
             --project-location build/xcode \
             --no-open --no-prompt --force
-          find build/xcode -maxdepth 2 -name '*.xcodeproj'
+          # app 是 com.doomnt.ios，擴充功能一定要是它底下的 com.doomnt.ios.Extension
+          PBX=$(find build/xcode -maxdepth 3 -name project.pbxproj | head -1)
+          sed -i '' -E 's/(PRODUCT_BUNDLE_IDENTIFIER = )"?[^";]*[Ee]xtension"?;/\1com.doomnt.ios.Extension;/' "$PBX"
+          grep -n 'PRODUCT_BUNDLE_IDENTIFIER' "$PBX"
 
       - name: Build (unsigned)
         run: |
