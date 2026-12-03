@@ -187,6 +187,7 @@
 
   // 清單裡的格子，依畫面上的位置（translateY）由上往下排（X 在最上面插入的格子會放在 DOM 的最後面）
   function cellTop(cell) {
+    if (cell.hasAttribute("data-xc-focal") && root.classList.contains("xc-thread")) return 0; // 樹狀回覆的貼文本身固定在最上面（style.css）
     const m = cell.style.transform.match(/translateY\(([-\d.]+)px\)/);
     return m ? parseFloat(m[1]) : cell.offsetTop;
   }
@@ -305,7 +306,8 @@
     }
   });
   window.postMessage({ dx: "hello" }, location.origin);
-  function bridgeFetch(req, cursor) {
+  // focal：TweetDetail 要哪一則的回覆（貼文頁的樹狀回覆），其他時間軸是 null
+  function bridgeFetch(req, cursor, focal) {
     return new Promise((resolve) => {
       const id = "f" + ++fetchSeq + "-" + Math.random().toString(36).slice(2);
       const timer = setTimeout(() => {
@@ -316,11 +318,16 @@
         clearTimeout(timer);
         resolve(d);
       });
-      window.postMessage({ dx: "fetch", id, req, cursor: cursor || null, count: FETCH_COUNT }, location.origin);
+      window.postMessage({ dx: "fetch", id, req, cursor: cursor || null, count: focal ? 0 : FETCH_COUNT, focal: focal || null }, location.origin);
     });
   }
+  // 扣住 X 自己的下一頁：Doomn't 的清單（renderFeed）或貼文頁的樹狀回覆（renderThread）開著時。update() 最後才送出，兩邊不會一關一開
   let blockSent = null;
+  let feedBlock = false;
   function setBlock(on) {
+    feedBlock = on;
+  }
+  function sendBlock(on) {
     if (blockSent === on) return;
     blockSent = on;
     window.postMessage({ dx: "block", on }, location.origin);
@@ -647,6 +654,10 @@
   const waitingPage = new Map(); // cursor → 等它的 resolve
   function onXResponse(d) {
     if (!d.json) return;
+    if (d.op === "TweetDetail") {
+      onDetailResponse(d);
+      return;
+    }
     if (d.vars && d.vars.cursor) {
       const parsedPage = parseTimeline(d.json);
       xPages.set(d.vars.cursor, parsedPage);
@@ -1219,7 +1230,7 @@
     () => {
       const r = restoreTo;
       if (!r) return;
-      if (Date.now() > r.until || userScrolled > r.start || !shownKey) {
+      if (Date.now() > r.until || userScrolled > r.start || (!shownKey && !tShown)) {
         restoreTo = null;
         return;
       }
@@ -1378,6 +1389,375 @@
       discoverList = head.parentElement;
       wantCut(discoverList, head);
     } else if (sec && discoverPage === path && discoverList && discoverList.isConnected) wantCut(discoverList, null);
+  }
+
+  // ---------- 貼文頁：回覆畫成樹狀（像 Reddit，2026-12-04 使用者要的） ----------
+  // 貼文本身照 X 原本的（按讚、回覆框都在它那一格裡）；上層貼文串和回覆都換成 Doomn't 的卡片，每一層往右縮一格，
+  // 用線把每則回覆接到它回覆的那一則。點左邊的線收起那一則和底下的全部，再點展開。
+  // 資料：X 的 TweetDetail（x/hook.js 轉過來）。每則都有 in_reply_to_status_id_str（上一層）和 reply_count。X 一次只給每串一兩層，
+  // 更深的按「顯示 N 則回覆」：照 X 的請求樣板、把 focalTweetId 換成那一則再要一次（不帶 x-client-transaction-id，X 照樣回 200，2026-12-04 量的）。
+  // X 原本的清單：除了貼文本身那一格（data-xc-focal）全部藏起來（html.xc-thread，style.css），在 MutationObserver 裡標，畫出來之前就藏好。
+  const TSTEP = 22; // 每一層往右縮多少（px）
+  const TMAX = 8; // 最多縮幾層：再深的改成「繼續看這串」，打開那一則自己的頁面
+  const TANC_MAX = 6; // 上層貼文最多畫幾則，更早的放一個「更早的 N 則」連結
+  const tNodes = new Map(); // 貼文 ID → { id, p, parent, replies, kids: [ID], cursor, fetched, loading, failed }
+  const tCollapsed = new Set(); // 收起來的貼文 ID
+  const tGaveUp = new Set(); // 等不到資料、照常顯示 X 原本清單的貼文頁
+  let tVersion = 0;
+  let detailReq = null; // X 自己發過的 TweetDetail 請求（樣板）
+  function tNode(id) {
+    let n = tNodes.get(id);
+    if (!n) {
+      n = { id, p: null, parent: null, replies: 0, kids: [], cursor: null, fetched: false, loading: false, failed: false };
+      tNodes.set(id, n);
+    }
+    return n;
+  }
+  // 一次 TweetDetail 的回應存進 tNodes。focal 是這次要的那一則：沒有 cursor 時 X 依序給上層貼文、它自己、一串串回覆（conversationthread），
+  // 最後是「更多回覆」的 cursor（cursor-bottom）；有 cursor 時只有下一批回覆
+  function ingestDetail(json, focal) {
+    let bottom = null;
+    const take = (ic) => {
+      if (!ic) return;
+      if (ic.cursorType) {
+        if (ic.cursorType === "Bottom") bottom = ic.value || bottom;
+        return;
+      }
+      let r = ic.tweet_results && ic.tweet_results.result;
+      if (r && r.tweet && !r.legacy) r = r.tweet;
+      if (!r || !r.legacy || ic.promotedMetadata) return;
+      const p = tweetToPost(r, null);
+      if (!p) return;
+      const n = tNode(p.id);
+      n.p = p;
+      n.parent = r.legacy.in_reply_to_status_id_str || null;
+      n.replies = r.legacy.reply_count || 0;
+      if (n.parent) {
+        const up = tNode(n.parent);
+        if (!up.kids.includes(p.id)) up.kids.push(p.id);
+      }
+    };
+    for (const ins of findInstructions(json, 0) || []) {
+      for (const e of ins.entries || []) {
+        const id = e.entryId || "";
+        if (/^(tweetdetailrelatedtweets|promoted)/.test(id)) continue; // 回覆下面的推薦貼文、廣告
+        const c = e.content || {};
+        if (c.cursorType === "Bottom") bottom = c.value || bottom;
+        take(c.itemContent);
+        if (Array.isArray(c.items)) for (const it of c.items) take(it.item && it.item.itemContent);
+      }
+    }
+    const f = tNode(focal);
+    f.fetched = true;
+    f.cursor = bottom;
+    tVersion++;
+  }
+  function onDetailResponse(d) {
+    const focal = d.vars && String(d.vars.focalTweetId || "");
+    if (!/^\d+$/.test(focal)) return;
+    detailReq = Object.assign({}, d.req, { op: d.op });
+    const n = tNode(focal);
+    if (d.vars.cursor && n.cursor !== d.vars.cursor) return; // X 自己要的其他批（藏起來的清單），用不到
+    ingestDetail(d.json, focal);
+    scheduleNow();
+  }
+  // 要某一則底下的回覆（第一次、或下一批）
+  function tFetch(n) {
+    if (n.loading) return;
+    if (!detailReq) {
+      if (n.p) openPost(n.p);
+      return;
+    }
+    n.loading = true;
+    n.failed = false;
+    tVersion++;
+    bridgeFetch(detailReq, n.fetched ? n.cursor : null, n.id).then((d) => {
+      n.loading = false;
+      if (d && d.status === 200 && d.json) ingestDetail(d.json, n.id);
+      else {
+        n.failed = true;
+        tVersion++;
+      }
+      update();
+    });
+    scheduleNow();
+  }
+  // 這則底下已經載入的全部（收起來時顯示幾則）
+  function tCount(n, seen) {
+    let c = 0;
+    for (const id of n.kids) {
+      const k = tNodes.get(id);
+      if (!k || !k.p || seen.has(id)) continue;
+      seen.add(id);
+      c += 1 + tCount(k, seen);
+    }
+    return c;
+  }
+  // 「顯示 N 則回覆」「顯示更多回覆」「繼續看這串」：一列小字，左邊一樣接線
+  function tMoreRow(text, onClick) {
+    const b = el("button", "xc-tmore", text);
+    b.type = "button";
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    });
+    return b;
+  }
+  // 還有沒載入的回覆：比 X 的回覆數；載入過的還要有下一批的 cursor（X 每次都給 cursor-bottom，就算已經沒有回覆了，2026-12-04 量到）
+  function tHasMore(n, shown) {
+    return n.replies > shown && (!n.fetched || !!n.cursor);
+  }
+  // waiting：貼文頁的貼文本身還在等 X 的資料（X 自己會要），先寫「載入中」
+  function tKidsBox(n, depth, waiting) {
+    const box = el("div", "xc-tkids");
+    const line = el("button", "xc-tline");
+    line.type = "button";
+    line.title = t("xCollapse");
+    line.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      tCollapsed.add(n.id);
+      tVersion++;
+      update();
+    });
+    box.appendChild(line);
+    const kids = n.kids.map((id) => tNodes.get(id)).filter((k) => k && k.p);
+    for (const k of kids) box.appendChild(tNodeEl(k, depth));
+    if (n.loading || waiting) box.appendChild(el("div", "xc-tmore xc-tloading", t("xFeedLoading")));
+    else if (n.failed) box.appendChild(tMoreRow(t("xRepliesOpen"), () => openPost(n.p)));
+    else if (tHasMore(n, kids.length))
+      box.appendChild(
+        tMoreRow(n.fetched || kids.length ? t("xMoreReplies") : t("xShowReplies", { n: n.replies }), () => tFetch(n)),
+      );
+    return box;
+  }
+  // 一則回覆和它底下的全部。depth：往右縮了幾層（貼文頁的貼文本身是上層貼文的數量）
+  function tNodeEl(n, depth) {
+    const box = el("div", "xc-tnode");
+    box.dataset.id = n.id;
+    const card = postCard(n.p);
+    box.appendChild(card);
+    const kids = n.kids.filter((id) => tNodes.has(id) && tNodes.get(id).p);
+    const more = n.loading || n.failed || tHasMore(n, kids.length);
+    if (!kids.length && !more) return box;
+    if (tCollapsed.has(n.id)) {
+      // 收起來：只剩作者那一行，後面寫收起了幾則；點了展開（不是打開貼文）
+      box.setAttribute("data-xc-shut", "");
+      const c = tCount(n, new Set());
+      card.querySelector(".xc-post-head").appendChild(el("span", "xc-tcount", t("xHiddenReplies", { n: c || n.replies })));
+      box.addEventListener(
+        "click",
+        (e) => {
+          if (e.target.closest(".xc-post-who, .xc-link")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          tCollapsed.delete(n.id);
+          tVersion++;
+          update();
+        },
+        true,
+      );
+      return box;
+    }
+    box.setAttribute("data-xc-kids", "");
+    if (depth + 1 >= TMAX) {
+      // 太深了：不再往右縮，改成打開這一則自己的頁面（Reddit 的「繼續看這串」）
+      const wrap = el("div", "xc-tkids");
+      wrap.appendChild(tMoreRow(t("xContinueThread"), () => openPost(n.p)));
+      box.appendChild(wrap);
+      return box;
+    }
+    box.appendChild(tKidsBox(n, depth + 1));
+    return box;
+  }
+  let tAnc = null; // 上層貼文串（X 的清單前面）
+  let tRep = null; // 回覆（X 的清單後面）
+  let tSig = "";
+  let tShown = null; // 畫面上的樹是哪一則的
+  let tList = null; // 裁切過的 X 清單容器
+  let tFocal = null;
+  // 貼文本身那一格的高度會變（X 晚一點才畫回覆框等：按上一頁回來時從 197 變 302px，2026-12-04 量到），
+  // 裁切要馬上跟著變，不然回覆蓋在貼文下半部約 0.8 秒。ResizeObserver 在畫面畫出來之前通知，同一格畫面就改好
+  let tCell = null;
+  const tResize = new ResizeObserver(() => {
+    if (!tCell || !tCell.isConnected || !tList || !tList.isConnected || !tList.hasAttribute("data-xc-cut")) return;
+    const cut = Math.ceil(cellTop(tCell) + tCell.offsetHeight) + "px";
+    if (tList.style.getPropertyValue("--xc-cut") !== cut) tList.style.setProperty("--xc-cut", cut);
+  });
+  let tSince = 0;
+  // 每一則貼文頁捲到哪裡：使用者自己捲的才記（X 換頁時自己捲的不算）。回到那一頁時只有按上一頁／下一頁（瀏覽器的 popstate）才捲回去，
+  // 點進去的（X 的 pushState、Doomn't 的 goTo 自己發的 popstate 不是 isTrusted）照常從最上面開始。
+  // 不用 history.state.key：X 按返回回來、畫好那一頁的時候，history.state 有時還是前一頁的（2026-12-04 量到）
+  const tPos = new Map();
+  const histKey = () => location.pathname;
+  let tPopAt = 0;
+  window.addEventListener("popstate", (e) => {
+    if (e.isTrusted) tPopAt = Date.now();
+  });
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (restoreTo || !tShown || tShown !== tWanted() || Date.now() - userScrolled > 1000) return;
+      tPos.set(histKey(), window.scrollY);
+      if (tPos.size > 200) tPos.delete(tPos.keys().next().value);
+    },
+    { passive: true },
+  );
+  const tWanted = () => {
+    const id = focalId();
+    return id && !tGaveUp.has(id) ? id : null;
+  };
+  // X 的清單裡貼文本身那一格標上 data-xc-focal（其他格子在 html.xc-thread 時都藏起來）。MutationObserver 裡也會叫，要快。
+  // 新的那一格還沒出來就不動：點了一則回覆，網址先變、X 要再花約 1 秒才畫出新的一頁，這段時間舊的貼文本身照樣顯示（2026-12-04 量到）
+  const tChecked = new WeakMap(); // 格子 → { id: 看的時候的貼文頁, art, match }
+  function tMark(id) {
+    const col = column();
+    if (!col) return null;
+    const cells = col.querySelectorAll('section [data-testid="cellInnerDiv"]');
+    let found = null;
+    for (const cell of cells) {
+      const art = cell.querySelector("article");
+      let c = tChecked.get(cell);
+      if (!c || c.id !== id || c.art !== art) tChecked.set(cell, (c = { id, art, match: !!art && postId(art) === id }));
+      if (c.match) found = cell;
+    }
+    if (!found) return null;
+    for (const cell of cells) if (cell.hasAttribute("data-xc-focal") !== (cell === found)) cell.toggleAttribute("data-xc-focal", cell === found);
+    return found;
+  }
+  // 換了一則（或 X 換了一份清單）：在 MutationObserver 裡馬上畫好，X 畫出新的一頁的同一個畫面就有上層貼文和回覆，
+  // 不然晚一步補上，位置會跳好幾下（2026-12-04 量到：約 0.2 秒、跳 4 次）
+  function tSync() {
+    const id = tWanted();
+    setClass(root, "xc-thread", !!id);
+    if (!id) return;
+    const cell = tMark(id);
+    if (!cell) {
+      // 換到另一則、X 還在畫新的一頁：X 自己已經清掉舊的格子，舊的回覆也先拿掉（不然舊的回覆單獨留在畫面上約 0.7 秒，2026-12-04 量到）
+      if (tShown && tShown !== id) tClear();
+      return;
+    }
+    const sec = cell.closest("section");
+    if (tFocal === id && tRep && tRep.previousElementSibling === sec && tAnc.nextElementSibling === sec) return;
+    if (renderThread()) applyCuts();
+  }
+  function tClear() {
+    if (tAnc) tAnc.remove();
+    if (tRep) tRep.remove();
+    tResize.disconnect();
+    tCell = null;
+    tSig = "";
+    tShown = null;
+  }
+  function renderThread() {
+    const id = tWanted();
+    setClass(root, "xc-thread", !!id);
+    if (!id) {
+      tFocal = null;
+      tClear();
+      return false;
+    }
+    if (tFocal !== id) {
+      tFocal = id;
+      tSince = Date.now();
+      tSig = "";
+    }
+    const f = tNode(id);
+    if (!f.fetched && !f.loading) {
+      // X 沒有要（例如按上一頁回來，X 用自己的快取）：等一下還沒有就自己要；沒有樣板可用、等太久就照常顯示 X 原本的清單
+      const waited = Date.now() - tSince;
+      if (detailReq && !f.failed && waited > 800) tFetch(f);
+      else if ((!detailReq && waited > FEED_WAIT_MS) || f.failed) {
+        tGaveUp.add(id);
+        setClass(root, "xc-thread", false);
+        tClear();
+        return false;
+      }
+    }
+    const fcell = tMark(id);
+    // 貼文本身那一格還沒出來（換到另一則、X 還在畫）：先不畫，等它出來（tSync 會馬上畫）。
+    // 同一則的話是捲得很遠、X 的虛擬清單把畫面外的那一格拿掉了：裁切照舊，樹照樣重畫（在下面按「顯示更多回覆」、展開、收起；
+    // 原本這時不重畫，按了沒反應，2026-12-04 量到）
+    let sec = fcell && fcell.closest("section");
+    if (!sec) {
+      if (tShown !== id) {
+        tClear();
+        return true;
+      }
+      if (tList && tList.isConnected) wantCut(tList, null); // 維持上次的裁切
+      const prev = tRep && tRep.isConnected ? tRep.previousElementSibling : null;
+      if (!prev || prev.tagName !== "SECTION") return true;
+      sec = prev;
+    }
+    if (!tAnc) {
+      tAnc = el("div", "xc-own");
+      tAnc.id = "xc-tanc";
+      tRep = el("div", "xc-own");
+      tRep.id = "xc-treplies";
+    }
+    if (tAnc.nextElementSibling !== sec) sec.before(tAnc);
+    if (sec.nextElementSibling !== tRep) sec.after(tRep);
+    // 上層貼文串：從上一層一路往上找（存著的就有，不用等 X）
+    const chain = [];
+    for (let pid = f.parent; pid && chain.length < 200; ) {
+      const a = tNodes.get(pid);
+      if (!a || !a.p) break;
+      chain.unshift(a);
+      pid = a.parent;
+    }
+    const shown = chain.slice(-TANC_MAX);
+    const depth = shown.length;
+    // X 的清單容器照舊寫著原本的總高度（min-height，回覆藏起來也不會變小）：裁到貼文本身那一格的底，回覆才會緊接在下面（2026-12-04 量到）
+    if (fcell) {
+      tList = fcell.parentElement;
+      wantCut(tList, fcell);
+      if (tCell !== fcell) {
+        tResize.disconnect();
+        tCell = fcell;
+        tResize.observe(fcell);
+      }
+      const px = depth * TSTEP + "px";
+      if (fcell.style.getPropertyValue("--xc-fdepth") !== px) fcell.style.setProperty("--xc-fdepth", px);
+      fcell.toggleAttribute("data-xc-anc", depth > 0);
+    }
+    const sig = [id, tVersion, chain.length, doomntI18n.lang].join("|");
+    if (sig === tSig) return true;
+    tSig = sig;
+    const arrived = tShown !== id;
+    tShown = id;
+    // 上層貼文：一層包一層，每一則只接下一則（不畫其他回覆）
+    tAnc.replaceChildren();
+    if (chain.length > shown.length) {
+      const first = shown[0];
+      const up = tNodes.get(first.parent);
+      tAnc.appendChild(tMoreRow(t("xEarlierPosts", { n: chain.length - shown.length }), () => openPost((up && up.p) || chain[0].p)));
+    }
+    let host = tAnc;
+    for (const a of shown) {
+      const box = el("div", "xc-tnode");
+      box.setAttribute("data-xc-kids", "");
+      box.appendChild(postCard(a.p));
+      const wrap = el("div", "xc-tkids");
+      box.appendChild(wrap);
+      host.appendChild(box);
+      host = wrap;
+    }
+    // 回覆：最上面一層接在貼文本身的頭像下面
+    tRep.replaceChildren();
+    tRep.style.setProperty("--xc-fdepth", depth * TSTEP + "px");
+    const top = tKidsBox(f, depth + 1, !f.fetched);
+    top.classList.add("xc-ttop");
+    top.querySelector(".xc-tline").remove(); // 貼文本身不收起
+    tRep.appendChild(top);
+    for (const card of document.querySelectorAll("#xc-tanc .xc-post, #xc-treplies .xc-post")) clampCard(card);
+    // 按上一頁／下一頁回到這一頁：捲回上次看到的地方（X 只會還原它自己的格子，那些都藏起來了：
+    // 量到回來時落在別的位置，而且每來回一次多跑 77px，2026-12-04）
+    if (arrived && Date.now() - tPopAt < 5000) {
+      const y = tPos.get(histKey());
+      if (y != null) restoreScroll(y);
+    }
+    return true;
   }
 
   // ---------- 新聞故事頁：故事容器標起來，底下的貼文換成自己的清單 ----------
@@ -1808,7 +2188,14 @@
       console.error("[Doomn't] feed", err);
     }
     setClass(root, "xc-feed-on", !!v);
-    renderPostPage();
+    let thread = false;
+    try {
+      thread = renderThread();
+    } catch (err) {
+      console.error("[Doomn't] thread", err);
+    }
+    sendBlock(feedBlock || thread);
+    if (!thread) renderPostPage();
     hideMedia();
     applyCuts();
     applyLook();
@@ -1899,6 +2286,12 @@
       hideMediaNow(records);
     } catch (err) {
       console.error("[Doomn't] hideMediaNow", err);
+    }
+    // 貼文頁的樹狀回覆：X 畫出格子的同一個工作裡就標好貼文本身、藏起其他格子，X 原本的回覆不會先閃出來
+    try {
+      tSync();
+    } catch (err) {
+      console.error("[Doomn't] thread", err);
     }
     if (urgent()) scheduleNow();
     else schedule();

@@ -25,7 +25,9 @@ html.xc-feed-wait [data-testid="primaryColumn"] section {
 html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="pillLabel"]) {
   display: none !important;
 }
-#xc-feed {
+#xc-feed,
+#xc-tanc,
+#xc-treplies {
   color: var(--xc-fg, #0f1419);
   font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
 }
@@ -504,3 +506,168 @@ html.xc-classic [data-testid="tweetButtonInline"] *,
 html.xc-classic [data-testid="tweetButton"] * {
   color: rgb(255, 255, 255) !important;
 }
+
+/* ========== 貼文頁：回覆畫成樹狀（content.js 的 renderThread） ==========
+   X 原本的清單只留貼文本身那一格（data-xc-focal，回覆框也在裡面），其他格子（上層貼文、回覆、推薦）藏起來；
+   上層貼文串畫在 X 的清單前面（#xc-tanc），回覆畫在後面（#xc-treplies）。
+   每一則（.xc-tnode）：卡片 + 底下的回覆（.xc-tkids，往右縮 22px）。線：頭像（18px，中心 x = 9px）下面往下一條，
+   每則回覆從這條線彎出一個圓角接到自己的頭像；最後一則以下就不畫。左邊那一條（.xc-tline）可以點，收起這一則和底下的全部 */
+html.xc-thread [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not([data-xc-focal]) {
+  display: none !important;
+}
+#xc-tanc,
+#xc-treplies {
+  --xc-tline: rgba(113, 118, 123, 0.45);
+}
+html.xc-classic #xc-tanc,
+html.xc-classic #xc-treplies {
+  --xc-tline: rgb(61, 84, 102);
+}
+#xc-tanc {
+  padding: 4px 0 0 16px;
+}
+#xc-tanc:empty {
+  display: none;
+}
+#xc-treplies {
+  padding-bottom: 40px;
+}
+.xc-tnode {
+  position: relative;
+}
+.xc-tnode > .xc-post {
+  position: relative;
+  padding: 10px 16px 6px 0;
+  border-bottom: 0;
+}
+/* 頭像下面往下的線（這則底下有回覆才有） */
+.xc-tnode[data-xc-kids] > .xc-post::before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  bottom: 0;
+  left: 8px;
+  border-left: 2px solid var(--xc-tline);
+}
+.xc-tkids {
+  position: relative;
+  margin-left: 22px;
+}
+/* 回覆、「顯示 N 則回覆」：從上一層的線彎過來（最後一個以外，線繼續往下接到下一個） */
+.xc-tkids > .xc-tnode::before,
+.xc-tkids > .xc-tmore::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -14px;
+  width: 11px;
+  height: 20px;
+  border-bottom: 2px solid var(--xc-tline);
+  border-left: 2px solid var(--xc-tline);
+  border-bottom-left-radius: 10px;
+  pointer-events: none;
+}
+.xc-tkids > .xc-tmore::before {
+  height: 13px;
+}
+.xc-tkids > .xc-tnode:not(:last-child)::after,
+.xc-tkids > .xc-tmore:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -14px;
+  border-left: 2px solid var(--xc-tline);
+  pointer-events: none;
+}
+/* 可以點的那一條：左邊整個空白（22px 寬），滑過去線變深 */
+.xc-tline {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: -22px;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.xc-tkids:has(> .xc-tline:hover) > .xc-tnode::before,
+.xc-tkids:has(> .xc-tline:hover) > .xc-tnode::after,
+.xc-tkids:has(> .xc-tline:hover) > .xc-tmore::before,
+.xc-tkids:has(> .xc-tline:hover) > .xc-tmore::after,
+.xc-tnode:has(> .xc-tkids > .xc-tline:hover) > .xc-post::before {
+  border-color: var(--xc-fg, #0f1419);
+}
+/* 「顯示 N 則回覆」「顯示更多回覆」「繼續看這串」「載入中」 */
+.xc-tmore {
+  position: relative;
+  display: block;
+  padding: 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: rgb(29, 155, 240);
+  font: 600 13px/18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+html.xc-classic .xc-tmore {
+  color: rgb(29, 161, 242);
+}
+.xc-tmore:hover {
+  text-decoration: underline;
+}
+.xc-tmore.xc-tloading {
+  color: rgb(113, 118, 123);
+  cursor: default;
+}
+.xc-tmore.xc-tloading:hover {
+  text-decoration: none;
+}
+#xc-tanc > .xc-tmore {
+  padding-top: 8px;
+}
+/* 收起來的：只剩作者那一行，後面寫收起了幾則 */
+.xc-tnode[data-xc-shut] > .xc-post > :not(.xc-post-head) {
+  display: none !important;
+}
+.xc-tnode[data-xc-shut] > .xc-post {
+  padding-bottom: 8px;
+  opacity: 0.6;
+}
+.xc-tcount {
+  flex: none;
+  color: rgb(113, 118, 123);
+  font-size: 13px;
+}
+/* 最上面一層（貼文本身的回覆）：線對齊貼文本身的頭像中心（X 的頭像 40px、左邊留 16px） */
+.xc-tkids.xc-ttop {
+  margin-left: calc(var(--xc-fdepth, 0px) + 16px + 20px + 13px);
+}
+/* 貼文本身：跟上層貼文一樣往右縮，從最後一則上層貼文的線彎過來 */
+/* 貼文本身固定在清單最上面：上層貼文那幾格藏起來以後，X 要晚一格畫面才把它的 translateY 改成 0（中間那一格貼文往下跳約 200px，2026-12-04 量到） */
+html.xc-thread [data-xc-focal] {
+  transform: none !important;
+}
+html.xc-thread [data-xc-focal] > div {
+  position: relative;
+  margin-left: var(--xc-fdepth, 0px);
+}
+html.xc-thread [data-xc-focal][data-xc-anc] > div::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 3px;
+  width: 11px;
+  height: 32px;
+  border-bottom: 2px solid var(--xc-tline, rgba(113, 118, 123, 0.45));
+  border-left: 2px solid var(--xc-tline, rgba(113, 118, 123, 0.45));
+  border-bottom-left-radius: 10px;
+  pointer-events: none;
+}
+html.xc-classic.xc-thread [data-xc-focal][data-xc-anc] > div::before {
+  border-color: rgb(61, 84, 102);
+}
+

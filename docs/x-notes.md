@@ -330,3 +330,29 @@
   `verification.verified_type`（Business／Government），`legacy` 是空的；舊格式的 legacy.description／friends_count／followers_count 也讀。
 - X 自己的清單：小頭像原本畫在 User-Name 的 ::before，在 X 的名稱連結外面，停在上面沒有 X 的預覽。改畫在名稱連結（`a[role=link]`）
   裡第一層那一排（名稱＋認證，flex row）的最前面，停在小頭像上就是停在 X 的連結上，X 的預覽照樣跳出來。
+
+## 貼文頁的樹狀回覆（2.66，2026-12-04）
+
+- 資料：X 的 `TweetDetail`（GET，變數 focalTweetId、referrer、rankingMode 等，沒有 count）。沒有 cursor 時 entries 依序是
+  上層貼文 `tweet-<id>`…、貼文本身 `tweet-<id>`、一串串回覆 `conversationthread-<id>`（module，items 是那串的回覆，常常只有一則，
+  有時多一兩層、最後一個是 cursorType `ShowMore` 的 cursor）、`cursor-bottom-…`（更多回覆）、`tweetdetailrelatedtweets-…`（推薦）。
+  每則的 `legacy.in_reply_to_status_id_str` 是上一層、`legacy.reply_count` 是回覆數。X 每次都給 cursor-bottom，就算已經沒有回覆了。
+- 更深的回覆：照 X 的請求樣板、把 focalTweetId 換成那一則、拿掉 x-client-transaction-id 再發一次：200、資料完整
+  （回應裡它自己的回覆一樣是 conversationthread）。下一批是同一個 focalTweetId 加 cursor。
+- X 的格子：貼文本身那一格（article 的 tabindex 是 -1）裡面也有回覆框（`tweetTextarea_0`）；上層貼文、每則回覆各一格，
+  回覆之間還有高度 0 的空格子。沒有回覆時最後一格是 200px 的空白格。
+- X 的清單容器寫著 inline `min-height`（例如 980px），回覆的格子藏起來也不會變小：用 `data-xc-cut` 裁到貼文本身那一格的底。
+- 換頁（點了一則回覆）：網址先變，同一個畫面 X 就清掉舊的格子，約 0.7～1.1 秒後才畫出新的一頁（X 自己的長工作）。
+  Doomn't 的舊回覆在網址變了、新的一格還沒出來時就拿掉；新的一格一出來，在 MutationObserver 裡馬上畫好上層貼文和回覆
+  （存著的資料就夠：每則都記著上一層），不然晚一步補上，位置會跳好幾下（量到 0.2 秒、跳 4 次）。
+- 捲得很遠時，X 的虛擬清單會把畫面外的格子全部拿掉（量到 0 格，貼文本身那一格也沒了）：同一則就照舊，裁切也維持上次的，
+  樹照樣重畫（用 #xc-treplies 前面那個 section 當位置）。原本那時不重畫，在下面按「顯示更多回覆」：請求發了、資料也到了（36 則），畫面不變。
+
+- 按上一頁回來時，貼文本身那一格先是 197px，約 0.8 秒後 X 畫好回覆框變成 302px，中間不一定有 DOM 變動：裁切只在
+  MutationObserver 裡算會慢一步，回覆蓋在貼文下半部。改用 ResizeObserver 看那一格，同一格畫面改好裁切。
+- 按下一頁到一則回覆的頁面：上層貼文那幾格藏起來以後，X 要晚一格畫面（約 15ms）才把貼文本身的 translateY 改成 0，
+  中間那一格貼文往下跳約 200px。樹狀模式下貼文本身那一格 `transform: none`，裁切也從 0 算。
+- 捲動位置：X 回到貼文頁時只會還原它自己的格子（都藏起來了），量到回來落在別的位置（例如離開時 324、回來 10），
+  history.back 來回幾次還一次多跑 77px（剛好是上一頁上層貼文串的高度）。改成 Doomn't 自己記：每一筆歷史
+  （路徑）使用者自己捲到哪裡，按上一頁／下一頁（isTrusted 的 popstate）回到那一頁時用跟清單一樣的 restoreScroll 捲回去。
+  不能用 `history.state.key` 當鍵：按 X 的返回回來、那一頁畫好的時候，history.state 有時還是前一頁的（量到前一頁的 key 配上這一頁的路徑）。

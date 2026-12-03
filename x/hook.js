@@ -15,7 +15,8 @@
   if (window.__doomntXHook) return;
   window.__doomntXHook = true;
 
-  const TIMELINE_OP = /^(HomeTimeline|HomeLatestTimeline|ListLatestTweetsTimeline|SearchTimeline|GenericTimelineById|User[A-Za-z]+)$/;
+  // TweetDetail：貼文頁（貼文本身、上層貼文串、回覆），x/content.js 用來把回覆畫成樹狀
+  const TIMELINE_OP = /^(HomeTimeline|HomeLatestTimeline|ListLatestTweetsTimeline|SearchTimeline|GenericTimelineById|TweetDetail|User[A-Za-z]+)$/;
   const P = XMLHttpRequest.prototype;
   const origOpen = P.open;
   const origSetHeader = P.setRequestHeader;
@@ -109,8 +110,8 @@
     }
   }
 
-  // 照樣板再發一次，只換 cursor（null = 第一批）和每次幾則
-  function refetch(id, req, cursor, count) {
+  // 照樣板再發一次，只換 cursor（null = 第一批）和每次幾則；TweetDetail 還可以換 focalTweetId（要哪一則的回覆）
+  function refetch(id, req, cursor, count, focal) {
     const reply = (status, json) => window.postMessage({ dx: "fetched", id, status, json }, location.origin);
     try {
       let url = req.u;
@@ -120,6 +121,7 @@
         if (cursor) v.cursor = cursor;
         else delete v.cursor;
         if (count) v.count = count;
+        if (focal) v.focalTweetId = focal;
         return v;
       };
       if (body) {
@@ -170,7 +172,7 @@
       } catch {
         return;
       }
-      if (u.origin === location.origin && u.pathname.startsWith("/i/api/graphql/")) refetch(d.id, d.req, d.cursor || null, d.count || 0);
+      if (u.origin === location.origin && u.pathname.startsWith("/i/api/graphql/")) refetch(d.id, d.req, d.cursor || null, d.count || 0, typeof d.focal === "string" && /^\d+$/.test(d.focal) ? d.focal : null);
     }
   });
 })();
