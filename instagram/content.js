@@ -634,7 +634,7 @@
     for (const key in HIDE_SETTINGS) if (changes[key]) applyHide(key, changes[key].newValue);
   });
   // ---------- 右下角的「訊息」浮動按鈕 ----------
-  // 開關 igDmHidden（預設藏起來）。按鈕是 position: fixed 的一層，裡面是 role="button"；
+  // 開關 igDmHidden（預設藏起來）。按鈕是 position: fixed 的一層，裡面（往下一兩層）是 role="button"；
   // 用位置找（貼在畫面右下角），不靠文字，介面是哪種語言都找得到。標上 data-igc-dm。
   // 顯示時：貼文模式的格狀版面（z-index 1）會蓋住它，因為外層有 z-index: 0 的區塊把它困在底下；
   // 標上 .igc-unstack（style.css 只在格狀版面時生效），再把它的 z-index 提高，就會浮在格狀版面上面。
@@ -642,11 +642,13 @@
     let box = document.querySelector("[data-igc-dm]");
     if (!box) {
       for (const btn of document.querySelectorAll('body > div [role="button"]')) {
-        const fixed = btn.parentElement;
-        if (!fixed || !btn.querySelector("svg")) continue;
+        if (!btn.querySelector("svg")) continue;
         const r = btn.getBoundingClientRect();
         if (!r.width || r.right < window.innerWidth * 0.7 || r.bottom < window.innerHeight * 0.75) continue;
-        if (getComputedStyle(fixed).position !== "fixed") continue;
+        // fixed 的那一層以前就是按鈕的上一層，2026-12-03 起中間多包了一層 div：往上找幾層
+        let fixed = btn.parentElement;
+        for (let i = 0; fixed && i < 4 && getComputedStyle(fixed).position !== "fixed"; i++) fixed = fixed.parentElement;
+        if (!fixed || getComputedStyle(fixed).position !== "fixed") continue;
         box = fixed;
         box.setAttribute("data-igc-dm", "");
         break;
