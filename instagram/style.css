@@ -12,9 +12,23 @@ a[href^="/reels/"] {
   cursor: default !important;
 }
 
-/* 探索頁：只留搜尋列 */
-html.igc-explore main[role="main"] > div > div:nth-child(n + 2) {
+/* 探索頁（/explore/ 和點了搜尋框之後的 /explore/search/）：只留搜尋列。
+   寬版：搜尋列和推薦格子在同一個區塊裡，藏第 2 個以後的子區塊。
+   窄版（視窗寬度約 770px 以下，2026-12-03 量的）：搜尋列變成 main 底下的 <nav>，推薦格子是 main 底下另一個 div，
+   所以 main 底下「不含搜尋框」的 div 也藏起來 */
+html.igc-explore main[role="main"] > div > div:nth-child(n + 2),
+html.igc-explore main[role="main"] > div:not(:has(input)) {
   display: none !important;
+}
+/* 窄版：main 是垂直置中的，只剩搜尋列時會跑到畫面中間，改成靠上 */
+html.igc-explore main[role="main"] {
+  justify-content: flex-start !important;
+}
+/* 窄版的搜尋結果在 <nav> 裡、搜尋框那一格的下一格，外層固定 68px 高，結果只露出 16px：撐到畫面底部
+   （留 140px 給搜尋列和下方的選單列） */
+html.igc-explore main[role="main"] > nav div:has(input) + div:has(a[href]) {
+  flex: none !important;
+  height: calc(100vh - 140px) !important;
 }
 
 /* 首頁動態：廣告與建議貼文；

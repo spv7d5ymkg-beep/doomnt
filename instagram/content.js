@@ -1425,7 +1425,8 @@
   // 2. 記下每個節點離開時的舊連結；只要節點裡已經沒有任何一個舊連結
   //    （被移除，或被 Instagram 重用成新內容），立刻放開。
   // 3. 最多藏 LINGER_MS，作為最後保險。
-  const EXPLORE_GRID_SEL = 'main[role="main"] > div > div:nth-child(n + 2)';
+  // 寬版、窄版的推薦格子（見 style.css 的探索頁）
+  const EXPLORE_GRID_SEL = 'main[role="main"] > div > div:nth-child(n + 2), main[role="main"] > div:not(:has(input))';
   const HOME_POSTS_SEL = ".igc-home-posts, main article";
   const POST_LINK_SEL = 'a[href*="/p/"], a[href*="/reel/"]';
   const SETTLE_MS = 500;
@@ -1606,7 +1607,8 @@
         saveDialogEntries();
       }
     }
-    const explore = /^\/explore\/?$/.test(p);
+    // 點了搜尋框網址會變成 /explore/search/，推薦格子還在（2026-12-03 量的）
+    const explore = /^\/explore(\/search)?\/?$/.test(p);
     const root = document.documentElement;
     // 必須在拿掉 class 之前標記，中間不能有一次重繪
     if (root.classList.contains("igc-explore") && !explore) linger(EXPLORE_GRID_SEL);
