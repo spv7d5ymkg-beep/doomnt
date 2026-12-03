@@ -1581,6 +1581,7 @@
   const PALETTE = {
     "29,155,240": { to: "29, 161, 242", all: true }, // 強調色（各種模式都換）
     "0,0,0": { to: "21, 32, 43", text: false }, // 背景
+    "20,20,20": { to: "21, 32, 43", text: false }, // 發文畫面的背景（.r-cl2sl0，2026-12-03 量到）
     "22,24,28": { to: "25, 39, 52" }, // 次一層的背景（捲軸軌道等）
     "32,35,39": { to: "37, 51, 65" }, // 搜尋框
     "47,51,54": { to: "56, 68, 77" }, // 分隔線
@@ -1720,6 +1721,10 @@
   function recolorInline() {
     const dark = darkMode();
     for (const el of document.querySelectorAll('body[style*="rgb"], body [style*="rgb"]')) {
+      // 對話框（例如發文框）後面的遮罩：X 是黑色半透明（rgba(0, 0, 0, 0.5)，寫在元素上），換成深藍的話跟底下的頁面同色，
+      // 背景不會變暗，對話框像浮在動態上；而且這裡比 X 晚一步（約 0.5 秒），畫面會先變暗再亮回來（2026-12-03 量到）。不換
+      const next = el.nextElementSibling;
+      if (next && next.getAttribute("aria-modal") === "true") continue;
       for (const prop of [...el.style]) {
         const v = el.style.getPropertyValue(prop);
         const nv = mapColors(prop, v, dark);
