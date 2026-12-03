@@ -92,6 +92,21 @@
     (btn.closest("button") || btn).click();
   }
 
+  // ---------- 全螢幕時滾輪不動 ----------
+  // 全螢幕在播放器上滾動，YouTube 會把底部控制列往上推，露出下面的推薦格（.ytp-fullscreen-grid，style.css 已經藏起來），
+  // 只剩控制列被推走、空出一塊（播放器加上 ytp-grid-scrolling，--ytp-grid-scroll-percentage 跟著變；2026-12-03 量到）。
+  // 是滾輪事件帶動的：在它到 YouTube 之前擋掉就不會動
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      const player = e.target.closest && e.target.closest("#movie_player");
+      if (!player || !player.classList.contains("ytp-fullscreen")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    { capture: true, passive: false },
+  );
+
   // ---------- 播放頁：留言卡在上一支影片時自動修正 ----------
   // 換影片後，YouTube 偶爾沒有重新抓留言，留言區還是上一支影片的。
   // 每則留言的時間連結都帶著所屬影片的 ID（?v=…&lc=…），用它判斷留言是不是這支影片的：

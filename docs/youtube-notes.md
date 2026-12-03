@@ -52,3 +52,14 @@
 - CSS 變數不存在時會用後備值：用之前先在頁面上確認它真的有值（深色模式曾因此變成白色頂端列）。
 - `height: 100%` 需要上層有明確高度（曾因此讓影片高度變成 0）。
 - 改播放器相關規則後要測：一般、劇院、迷你播放器、直式影片、播放清單、直播、整頁載入與站內點進來。
+
+## 全螢幕往下滑（2026-12-03 量的）
+
+- 全螢幕時播放器有 `ytp-fullscreen`、`ytp-fullscreen-grid-peeking`（`--ytp-grid-peek-height: 0px`）。在播放器上滾動會加上 `ytp-grid-scrolling`，
+  `--ytp-grid-scroll-percentage` 從 0 往上加，`.ytp-chrome-bottom` 的 `bottom` 跟著它算，控制列往上移（590 → 525…，視窗高 649），
+  捲到底變成 `ytp-fullscreen-grid-active`，這時沒在捲的話控制列是 `display: none`。推薦格 `.ytp-fullscreen-grid` 早就藏了，只剩控制列被推走。
+- 是滾輪（wheel）事件帶動的：在 window 的捕獲階段 preventDefault + stopImmediatePropagation（只在 `#movie_player.ytp-fullscreen` 裡），
+  class、變數都不會變，控制列不動。
+- 測試：擴充功能的瀏覽器工具在真的全螢幕下不能用（截圖、執行 JS 都失敗），改成在頁面裡把 `document.fullscreenElement` 和
+  `Element.prototype.requestFullscreen` 換成假的，再按播放器的全螢幕按鈕：YouTube 照樣進入全螢幕版面。測完重新載入頁面。
+

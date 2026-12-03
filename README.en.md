@@ -13,7 +13,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - Subscriptions drop the "Most relevant" shelf; a red line separates today's uploads from earlier ones, labeled "EARLIER"
 - Avatars and channel banners still show; video rows get the channel's small avatar before its name. Blocks that feature other channels (featured channels, channels in search results) are one per row like videos, with the subscribe button next to the name
 - The top of a channel page (banner, channel info, tab bar) scrolls away with the page instead of collapsing in layers or overlapping the content below; hovering a video doesn't autoplay a preview
-- Removes recommended videos next to the player, end-screen suggestions and autoplay; turns off ambient mode (the glow around videos in dark mode)
+- Removes recommended videos next to the player, end-screen suggestions and autoplay; scrolling in fullscreen no longer pushes the control bar up (it used to reveal a grid of suggestions); turns off ambient mode (the glow around videos in dark mode)
 - Removes unrelated recommendation shelves from search results, and the Explore section from the sidebar
 
 ## Instagram
