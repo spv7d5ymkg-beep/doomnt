@@ -1,0 +1,83 @@
+# iOS 版（Safari 擴充功能）：在 GitHub 的 macOS 機器上把 Chrome 擴充功能轉成 iOS app，
+# 編譯成沒有簽名的 .ipa，放到 Releases。手機用 SideStore（免費 Apple ID）簽名安裝。
+# 細節見 docs/ios.md。
+name: iOS build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ios-safari]
+    paths-ignore:
+      - "**.md"
+      - "images/**"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick latest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Copy extension files
+        run: |
+          mkdir -p build/ext
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'build' \
+            --exclude 'docs' --exclude '*.md' --exclude '.DS_Store' --exclude '.gitignore' \
+            ./ build/ext/
+
+      - name: Convert to Safari extension (iOS)
+        run: |
+          xcrun safari-web-extension-converter build/ext \
+            --ios-only --swift --copy-resources \
+            --app-name "Doomnt" \
+            --bundle-identifier io.github.spv7d5ymkg-beep.doomnt \
+            --project-location build/xcode \
+            --no-open --no-prompt --force
+          find build/xcode -maxdepth 2 -name '*.xcodeproj'
+
+      - name: Build (unsigned)
+        run: |
+          PROJ=$(find build/xcode -maxdepth 2 -name '*.xcodeproj' | head -1)
+          SCHEME=$(xcodebuild -project "$PROJ" -list -json | jq -r '.project.schemes[] | select(test("Extension") | not)' | head -1)
+          echo "project=$PROJ scheme=$SCHEME"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" \
+            -sdk iphoneos -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package .ipa
+        id: pkg
+        run: |
+          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          ls "$APP/PlugIns"
+          VERSION=$(jq -r .version manifest.json)
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          (cd build/ipa && zip -qry "../Doomnt-$VERSION.ipa" Payload)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "ipa=build/Doomnt-$VERSION.ipa" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Doomnt-${{ steps.pkg.outputs.version }}-ipa
+          path: ${{ steps.pkg.outputs.ipa }}
+
+      # 放到 Releases：手機 Safari 不用登入 GitHub 就能下載
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-${{ steps.pkg.outputs.version }}-${{ github.run_number }}
+          name: iOS ${{ steps.pkg.outputs.version }} (build ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: ${{ steps.pkg.outputs.ipa }}
+          body: 沒有簽名的 iOS 版。用 SideStore 安裝，步驟見 docs/ios.md。
