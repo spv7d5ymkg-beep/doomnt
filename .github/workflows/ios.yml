@@ -41,9 +41,11 @@ jobs:
             --bundle-identifier com.doomnt.ios \
             --project-location build/xcode \
             --no-open --no-prompt --force
-          # app 是 com.doomnt.ios，擴充功能一定要是它底下的 com.doomnt.ios.Extension
+          # 擴充功能的 ID 一定要在 app 的 ID 底下（app.ID.Extension）；converter 不一定照 --bundle-identifier 給
           PBX=$(find build/xcode -maxdepth 3 -name project.pbxproj | head -1)
-          sed -i '' -E 's/(PRODUCT_BUNDLE_IDENTIFIER = )"?[^";]*[Ee]xtension"?;/\1com.doomnt.ios.Extension;/' "$PBX"
+          APPID=$(grep -E 'PRODUCT_BUNDLE_IDENTIFIER = ' "$PBX" | grep -vi extension | head -1 | sed -E 's/.*= "?([^";]*)"?;.*/\1/')
+          echo "app id: $APPID"
+          sed -i '' -E "s/(PRODUCT_BUNDLE_IDENTIFIER = )\"?[^\";]*[Ee]xtension\"?;/\1$APPID.Extension;/" "$PBX"
           grep -n 'PRODUCT_BUNDLE_IDENTIFIER' "$PBX"
 
       - name: Build (unsigned)
