@@ -540,6 +540,10 @@ html.xc-classic #xc-treplies {
   padding: 10px 16px 6px 0;
   border-bottom: 0;
 }
+/* 內文、引用、展開等（作者那一行以外）往右縮到跟名稱對齊（頭像 18px + 間距 6px），頭像下面那條線才不會穿過字（2026-12-04 使用者回報） */
+.xc-tnode > .xc-post > :not(.xc-post-head):not(.xc-post-social) {
+  margin-left: 24px;
+}
 /* 頭像下面往下的線（這則底下有回覆才有） */
 .xc-tnode[data-xc-kids] > .xc-post::before {
   content: "";
