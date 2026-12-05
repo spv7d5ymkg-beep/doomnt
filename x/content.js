@@ -1489,11 +1489,10 @@
 
   // ---------- 貼文頁：回覆畫成樹狀（像 Reddit，2026-12-04 使用者要的） ----------
   // 貼文本身照 X 原本的（按讚、回覆框都在它那一格裡）；上層貼文串和回覆都換成 Doomn't 的卡片，每一層往右縮一格，
-  // 用線把每則回覆接到它回覆的那一則。點左邊的線收起那一則和底下的全部，再點展開。
+  // 回覆一層包一層畫成卡片（style.css）。點卡片左邊的空白收起那一則底下的全部，再點展開。
   // 資料：X 的 TweetDetail（x/hook.js 轉過來）。每則都有 in_reply_to_status_id_str（上一層）和 reply_count。X 一次只給每串一兩層，
   // 更深的按「顯示 N 則回覆」：照 X 的請求樣板、把 focalTweetId 換成那一則再要一次（不帶 x-client-transaction-id，X 照樣回 200，2026-12-04 量的）。
   // X 原本的清單：除了貼文本身那一格（data-xc-focal）全部藏起來（html.xc-thread，style.css），在 MutationObserver 裡標，畫出來之前就藏好。
-  const TSTEP = 40; // 每一層往右縮多少（px）
   const TMAX = 8; // 最多縮幾層：再深的改成「繼續看這串」，打開那一則自己的頁面
   const TANC_MAX = 6; // 上層貼文最多畫幾則，更早的放一個「更早的 N 則」連結
   const tNodes = new Map(); // 貼文 ID → { id, p, parent, replies, kids: [ID], cursor, fetched, loading, failed }
@@ -1816,9 +1815,6 @@
         tCell = fcell;
         tResize.observe(fcell);
       }
-      const px = depth * TSTEP + "px";
-      if (fcell.style.getPropertyValue("--xc-fdepth") !== px) fcell.style.setProperty("--xc-fdepth", px);
-      fcell.toggleAttribute("data-xc-anc", depth > 0);
     }
     const sig = [id, tVersion, chain.length, doomntI18n.lang].join("|");
     if (sig === tSig) return true;
@@ -1844,7 +1840,6 @@
     }
     // 回覆：最上面一層接在貼文本身的頭像下面
     tRep.replaceChildren();
-    tRep.style.setProperty("--xc-fdepth", depth * TSTEP + "px");
     const top = tKidsBox(f, depth + 1, !f.fetched);
     top.classList.add("xc-ttop");
     top.querySelector(".xc-tline").remove(); // 貼文本身不收起
