@@ -6,7 +6,7 @@
 // 3. 「追蹤中」：上次看到的地方畫一條線（「上次看到這裡」），線下的舊貼文變淡，但照樣可以往下看。
 // 4. 按鈕：卡片上的回覆、轉推、喜歡、書籤都是打開那則貼文（X 自己的貼文頁），X 自己的那顆按鈕會框起來，
 //    由使用者自己按 X 的按鈕（X 的請求要帶它自己的程式算的防機器人驗證碼，Doomn't 不代發，也不替使用者按）。
-// 5. 每個地方第 1 頁的貼文存一份（xFeedCache）：下次打開先馬上顯示，X 的新資料來了再換上去。
+// 5. 每個地方第 1 頁的貼文存一份（xFeedCache:帳號）：下次打開先馬上顯示，X 的新資料來了再換上去。
 // 6. Explore、趨勢、新聞故事照 X 原本的樣子顯示；貼文頁回覆下面的推薦貼文（Discover more）拿掉。
 // 詳細的 DOM 觀察記錄在 docs/x-notes.md。
 //
@@ -60,7 +60,18 @@
     }
   }
 
-  // ---------- 「追蹤中」看過的貼文（chrome.storage.local 的 xFollowing） ----------
+  // ---------- 每個帳號各存一份 ----------
+  // 「追蹤中」看過的貼文和每個地方的第 1 頁，存的鍵值後面加登入帳號的 ID（cookie 的 twid，「u%3D」後面的數字）：
+  // 同時登入兩個帳號時，只存一份的話兩邊的貼文和「上次看到這裡」會混在一起（2026-12-05，Instagram 先遇到，X 同樣處理）。
+  // 帳號在這一頁開始時決定（X 切換帳號會整頁重新載入）；之後 cookie 換了帳號就不再存。
+  // 2.74.3 之前存的 xFollowing／xFeedCache 沒分帳號：第一個打開的帳號接手，然後刪掉
+  const accountId = () => (document.cookie.match(/(?:^|; )twid=u%3D(\d+)/) || [])[1] || "";
+  const ACCOUNT = accountId();
+  const KEY_FOLLOWING = "xFollowing:" + ACCOUNT;
+  const KEY_CACHE = "xFeedCache:" + ACCOUNT;
+  const sameAccount = () => accountId() === ACCOUNT;
+
+  // ---------- 「追蹤中」看過的貼文（chrome.storage.local 的 xFollowing:帳號） ----------
   //   xFollowing = { seen: [[ID, 第一次看到的時間], …]（舊到新，最多 SEEN_ID_CAP 則）, visitStart, lastAt }
   // 用 ID 的集合，不用「最大的 ID」：轉推帶的是原貼文比較舊的 ID，ID 大小不等於時間順序。
   // 「上次看過」= 第一次看到的時間早於這一次開始的時間（visitStart）。
@@ -90,14 +101,14 @@
     if (followingTimer) return;
     followingTimer = setTimeout(() => {
       followingTimer = 0;
-      if (following && followingDirty) {
+      if (following && followingDirty && sameAccount()) {
         followingDirty = false;
-        store({ xFollowing: following });
+        store({ [KEY_FOLLOWING]: following });
       }
     }, 2000);
   }
 
-  // ---------- 每個地方第 1 頁的貼文（chrome.storage.local 的 xFeedCache） ----------
+  // ---------- 每個地方第 1 頁的貼文（chrome.storage.local 的 xFeedCache:帳號） ----------
   //   xFeedCache = { 地方的 key: { at: 存的時間, posts: [貼文（格式同 tweetToPost）] } }，最多 CACHE_KEYS 個地方（舊的先丟）
   let feedCache = {};
   let cacheTimer = 0;
@@ -110,7 +121,7 @@
     const keys = Object.keys(feedCache).sort((a, b) => feedCache[b].at - feedCache[a].at);
     for (const k of keys.slice(CACHE_KEYS)) delete feedCache[k];
     clearTimeout(cacheTimer);
-    cacheTimer = setTimeout(() => store({ xFeedCache: feedCache }), 1000);
+    cacheTimer = setTimeout(() => sameAccount() && store({ [KEY_CACHE]: feedCache }), 1000);
   }
   // 還沒有資料的地方：先放存著的那一頁（v.cached，X 的新資料來了再換掉）
   function applyCache(v) {
@@ -128,12 +139,24 @@
     for (const k of ["doomntXLocks", "doomntXNoLimits", "doomntXNewsFull", "doomntXLockedUntil"]) localStorage.removeItem(k);
   } catch {}
   try {
-    chrome.storage.local.get({ xFollowing: null, xPageSize: PAGE_SIZE, xFeedCache: null, xNoAlgo: true }, (r) => {
+    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true };
+    chrome.storage.local.get(want, (r) => {
       if (chrome.runtime.lastError) return;
       pageSize = normPageSize(r.xPageSize);
       setNoAlgo(r.xNoAlgo !== false);
-      following = normFollowing(r.xFollowing);
-      feedCache = r.xFeedCache && typeof r.xFeedCache === "object" ? r.xFeedCache : {};
+      // 舊的不分帳號的資料：這個帳號還沒有自己的，就接手；沒登入（ACCOUNT 是空的）不接手
+      const oldF = ACCOUNT && !r[KEY_FOLLOWING] ? r.xFollowing : null;
+      const oldC = ACCOUNT && !r[KEY_CACHE] ? r.xFeedCache : null;
+      following = normFollowing(r[KEY_FOLLOWING] || oldF);
+      const c = r[KEY_CACHE] || oldC;
+      feedCache = c && typeof c === "object" ? c : {};
+      if (ACCOUNT && (r.xFollowing || r.xFeedCache)) {
+        const moved = {};
+        if (oldF) moved[KEY_FOLLOWING] = oldF;
+        if (oldC) moved[KEY_CACHE] = oldC;
+        store(moved);
+        chrome.storage.local.remove(["xFollowing", "xFeedCache"]);
+      }
       for (const v of views.values()) applyCache(v);
       if (surface === "following") enterFollowing();
       feedSig = "";
@@ -151,7 +174,7 @@
         feedSig = "";
         update();
       }
-      if (changes.xFollowing && !followingDirty) following = normFollowing(changes.xFollowing.newValue);
+      if (changes[KEY_FOLLOWING] && !followingDirty) following = normFollowing(changes[KEY_FOLLOWING].newValue);
     });
   } catch {
     dead = true;
