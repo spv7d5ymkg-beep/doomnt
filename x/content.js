@@ -1493,7 +1493,7 @@
   // 資料：X 的 TweetDetail（x/hook.js 轉過來）。每則都有 in_reply_to_status_id_str（上一層）和 reply_count。X 一次只給每串一兩層，
   // 更深的按「顯示 N 則回覆」：照 X 的請求樣板、把 focalTweetId 換成那一則再要一次（不帶 x-client-transaction-id，X 照樣回 200，2026-12-04 量的）。
   // X 原本的清單：除了貼文本身那一格（data-xc-focal）全部藏起來（html.xc-thread，style.css），在 MutationObserver 裡標，畫出來之前就藏好。
-  const TSTEP = 22; // 每一層往右縮多少（px）
+  const TSTEP = 32; // 每一層往右縮多少（px）
   const TMAX = 8; // 最多縮幾層：再深的改成「繼續看這串」，打開那一則自己的頁面
   const TANC_MAX = 6; // 上層貼文最多畫幾則，更早的放一個「更早的 N 則」連結
   const tNodes = new Map(); // 貼文 ID → { id, p, parent, replies, kids: [ID], cursor, fetched, loading, failed }
@@ -1954,27 +1954,6 @@
       add(box, mediaEmoji(box));
     }
   }
-  // X 自己清單裡的貼文（回覆、通知等）的頭像改成跟 Doomn't 的卡片一樣：左邊那一欄（40px 頭像、對話串的連接線）不顯示，
-  // 名稱前面畫 18px 的小頭像（style.css 的 [data-xc-av]，圖片網址放在 --xc-av）。不搬動 X 的元素，只加屬性。
-  // 那一欄：從 Tweet-User-Avatar 往上爬，爬到再上一層就包含 User-Name 為止（2026-12-02 量：左欄 40px、右欄內容，flex row）
-  function smallAvatar(art, keep) {
-    const av = own(art, '[data-testid="Tweet-User-Avatar"]')[0];
-    const name = own(art, '[data-testid="User-Name"]')[0];
-    if (!av || !name) return;
-    let col = av;
-    while (col.parentElement && col.parentElement !== art && !col.parentElement.contains(name)) col = col.parentElement;
-    if (!col.parentElement || col.parentElement === art || col.contains(name)) return;
-    if (!col.hasAttribute("data-xc-avcol")) col.setAttribute("data-xc-avcol", "");
-    const img = av.querySelector('img[src^="https://pbs.twimg.com/"]');
-    const url = img ? 'url("' + img.src.replace(/["\\]/g, "") + '")' : "";
-    // 小頭像畫在名稱連結裡面那一排（名稱＋認證）的最前面：滑鼠停在小頭像上就是停在 X 的名稱連結上，
-    // X 原本的個人預覽照樣跳出來、點了開個人頁（2026-12-02 使用者要的）。找不到連結就畫在 User-Name 前面
-    const link = name.querySelector('a[role="link"][href]');
-    const row = (link && link.firstElementChild) || name;
-    if (!row.hasAttribute("data-xc-av")) row.setAttribute("data-xc-av", "");
-    if (url && row.style.getPropertyValue("--xc-av") !== url) row.style.setProperty("--xc-av", url);
-    if (keep) keep.add(col).add(row);
-  }
   const focalId = () => (isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null);
   // 新加進頁面的貼文：在 MutationObserver 裡馬上藏（瀏覽器畫出來之前），不然貼文會先帶著圖片畫出來再變矮、畫面跳（2026-12-02 量到）
   function hideMediaNow(records) {
@@ -1992,7 +1971,6 @@
     const focal = focalId();
     for (const art of arts) {
       if ((focal && postId(art) === focal) || art.closest("[data-xc-xlist]")) continue; // 藏起來的 X 清單不用管
-      smallAvatar(art);
       const lines = new Map();
       const lineBoxes = new Map();
       scanArticle(art, (box, list) => {
@@ -2015,11 +1993,9 @@
     const focal = focalId();
     const boxes = new Set();
     const emojis = new Map(); // User-Name → [圖示, …]
-    const avs = new Set(); // 改成小頭像的左欄和 User-Name
     const lineBoxes = new Map(); // User-Name → 藏起來的那幾塊（預覽小視窗用）
     for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
       if ((focal && postId(art) === focal) || art.closest("[data-xc-xlist]")) continue; // 藏起來的 X 清單不用管
-      smallAvatar(art, avs);
       scanArticle(art, (box, list) => {
         boxes.add(box);
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
@@ -2031,9 +2007,6 @@
       });
     }
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
-    // 不再需要的（例如變成貼文頁的那則本身）：左欄和大頭像換回來
-    for (const el of document.querySelectorAll("[data-xc-avcol]")) if (!avs.has(el)) el.removeAttribute("data-xc-avcol");
-    for (const el of document.querySelectorAll("[data-xc-av]")) if (!avs.has(el)) el.removeAttribute("data-xc-av");
     for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
     for (const [line, boxes] of lineBoxes) emojiBoxes.set(line, boxes);
     for (const [line, list] of emojis) {

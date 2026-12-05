@@ -32,9 +32,13 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Noto Sans TC", sans-serif;
 }
 /* 一則：作者那一行（小頭像、名稱、時間）、文字（書的字體）、引用。沒有圖片 */
+/* 頭像跟 X 一樣 40px，放在左邊一欄（--xc-av-x），作者那一行、內文、引用都在右邊一欄（頭像 + 12px）。2026-12-05 使用者要的 */
 .xc-post {
+  --xc-av-x: 20px;
+  position: relative;
   display: block;
-  padding: 18px 20px 12px;
+  min-height: 40px;
+  padding: 18px 20px 12px 72px;
   border-bottom: 1px solid rgba(113, 118, 123, 0.25);
   color: inherit;
   text-decoration: none;
@@ -75,6 +79,18 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   border-radius: 50%;
   background: rgba(113, 118, 123, 0.25);
   object-fit: cover;
+}
+/* 貼文本身的頭像：40px，拿出作者那一行放到左邊一欄（上面那個 18px 的只留給引用）。不寫 top：上下位置照它原本在那一行的位置
+   （跟名稱頂端對齊，上面有「某某轉推了」也會跟著往下）。作者那一行的 overflow: hidden 不會裁到它（它的定位基準是卡片） */
+.xc-post > .xc-post-head .xc-post-avatar {
+  position: absolute;
+  left: var(--xc-av-x);
+  align-self: flex-start;
+  width: 40px;
+  height: 40px;
+}
+.xc-post:has(> .xc-post-social) {
+  min-height: 60px;
 }
 /* 頭像＋名稱：點了開個人頁、滑鼠停上去跳出個人預覽（content.js 的 headLine） */
 .xc-post-who {
@@ -172,16 +188,6 @@ html.xc-classic .xc-post-text .xc-link {
 }
 .xc-post-quote .xc-post-head {
   font-size: 13px;
-}
-.xc-post-quote /* 小頭像：18px 圓形，跟 YouTube 清單一樣放在名稱前面。固定大小，圖片晚到也不會讓卡片變高 */
-.xc-post-avatar {
-  flex: none;
-  align-self: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: rgba(113, 118, 123, 0.25);
-  object-fit: cover;
 }
 .xc-post-name {
   color: var(--xc-fg, #0f1419);
@@ -466,20 +472,6 @@ html.xc-classic .xc-pv-badge[data-kind="blue"] {
 [data-xc-media] {
   display: none !important;
 }
-/* 頭像跟 Doomn't 的卡片一樣（content.js 的 smallAvatar）：左邊那一欄（大頭像、對話串的連接線）不顯示，名稱前面畫 18px 的小頭像 */
-[data-xc-avcol] {
-  display: none !important;
-}
-[data-xc-av]::before {
-  content: "";
-  flex: none;
-  align-self: center;
-  width: 18px;
-  height: 18px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--xc-av, none) center / cover, rgba(113, 118, 123, 0.25);
-}
 [data-xc-emoji]::after {
   content: attr(data-xc-emoji);
   flex-shrink: 0;
@@ -550,7 +542,7 @@ html.xc-classic [data-testid="tweetButton"] * {
 /* ========== 貼文頁：回覆畫成樹狀（content.js 的 renderThread） ==========
    X 原本的清單只留貼文本身那一格（data-xc-focal，回覆框也在裡面），其他格子（上層貼文、回覆、推薦）藏起來；
    上層貼文串畫在 X 的清單前面（#xc-tanc），回覆畫在後面（#xc-treplies）。
-   每一則（.xc-tnode）：卡片 + 底下的回覆（.xc-tkids，往右縮 22px）。線：頭像（18px，中心 x = 9px）下面往下一條，
+   每一則（.xc-tnode）：卡片 + 底下的回覆（.xc-tkids，往右縮 32px，content.js 的 TSTEP）。線：頭像（40px，中心 x = 20px）下面往下一條，
    每則回覆從這條線彎出一個圓角接到自己的頭像；最後一則以下就不畫。左邊那一條（.xc-tline）可以點，收起這一則和底下的全部 */
 html.xc-thread [data-testid="primaryColumn"] section [data-testid="cellInnerDiv"]:not([data-xc-focal]) {
   display: none !important;
@@ -576,26 +568,25 @@ html.xc-classic #xc-treplies {
   position: relative;
 }
 .xc-tnode > .xc-post {
-  position: relative;
-  padding: 10px 16px 6px 0;
+  --xc-av-x: 0px;
+  padding: 10px 16px 6px 52px;
   border-bottom: 0;
 }
-/* 內文、引用、展開等（作者那一行以外）往右縮到跟名稱對齊（頭像 18px + 間距 6px），頭像下面那條線才不會穿過字（2026-12-04 使用者回報） */
-.xc-tnode > .xc-post > :not(.xc-post-head):not(.xc-post-social) {
-  margin-left: 24px;
+.xc-tnode > .xc-post:has(> .xc-post-social) {
+  min-height: 40px;
 }
-/* 頭像下面往下的線（這則底下有回覆才有） */
+/* 頭像下面往下的線（這則底下有回覆才有）：頭像底（10 + 40）再空 4px */
 .xc-tnode[data-xc-kids] > .xc-post::before {
   content: "";
   position: absolute;
-  top: 32px;
+  top: 54px;
   bottom: 0;
-  left: 8px;
+  left: 19px;
   border-left: 2px solid var(--xc-tline);
 }
 .xc-tkids {
   position: relative;
-  margin-left: 22px;
+  margin-left: 32px;
 }
 /* 回覆、「顯示 N 則回覆」：從上一層的線彎過來（最後一個以外，線繼續往下接到下一個） */
 .xc-tkids > .xc-tnode::before,
@@ -603,9 +594,9 @@ html.xc-classic #xc-treplies {
   content: "";
   position: absolute;
   top: 0;
-  left: -14px;
-  width: 11px;
-  height: 20px;
+  left: -13px;
+  width: 10px;
+  height: 30px;
   border-bottom: 2px solid var(--xc-tline);
   border-left: 2px solid var(--xc-tline);
   border-bottom-left-radius: 10px;
@@ -620,18 +611,18 @@ html.xc-classic #xc-treplies {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -14px;
+  left: -13px;
   border-left: 2px solid var(--xc-tline);
   pointer-events: none;
 }
-/* 可以點的那一條：左邊整個空白（22px 寬），滑過去線變深 */
+/* 可以點的那一條：左邊整個空白（32px 寬），滑過去線變深 */
 .xc-tline {
   position: absolute;
   z-index: 1;
   top: 0;
   bottom: 0;
-  left: -22px;
-  width: 22px;
+  left: -32px;
+  width: 32px;
   padding: 0;
   border: 0;
   background: transparent;
