@@ -317,7 +317,9 @@
       });
     }
     if (contents.nextElementSibling !== pager) contents.after(pager);
-    const lastPage = !more && rank <= end; // 沒有「載入更多」了：訂閱內容已經到底
+    // 沒有「載入更多」了：訂閱內容已經到底。一支影片都還沒有的時候是還沒載入，不是到底
+    // （之前這時會先顯示分頁按鈕約 1.8 秒，影片才出來，2026-12-05 使用者回報）
+    const lastPage = !more && rank > 0 && rank <= end;
     // 屬性都是「有變才寫」：這個函式每次檢查都會跑
     const setProp = (el, k, v) => {
       if (el[k] !== v) el[k] = v;
@@ -465,7 +467,9 @@
     } else {
       staleSince = 0;
     }
-    if (p === "/feed/subscriptions") paginateSubscriptions();
+    // 不看網址：站內換到訂閱內容時，YouTube 先把影片畫出來、網址晚一點才改（2026-12-05 量到 100 支影片沒分頁、整整顯示約 0.4 秒）。
+    // 訂閱內容的清單在頁面上就分頁（換到別頁後它藏著留在頁面上，照樣分頁也沒關係）
+    paginateSubscriptions();
     // listify 要掃過頁面上每一支影片（觀看紀錄一頁有 200 支）。頁面載入時 DOM 每一格都在變，
     // 每一格都掃一次會把畫面拖到 15fps；改成最多每 LISTIFY_GAP 掃一次（250ms 的輪詢會補上最後一次）
     const now = Date.now();
