@@ -120,13 +120,12 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   color: rgb(113, 118, 123);
   font-size: 13px;
 }
-/* 回覆、轉推、喜歡的數字（content.js 的 countsOf）：作者那一行的最右邊，名稱太長時名稱先省略 */
+/* 回覆、轉推、喜歡的數字（content.js 的 countsOf）：緊接在時間（和小標籤）後面，小而緊湊（2026-12-05 使用者要的）；名稱太長時名稱先省略 */
 .xc-post-counts {
   flex: none;
   display: flex;
-  gap: 12px;
-  margin-left: auto;
-  padding-left: 8px;
+  gap: 8px;
+  margin-left: 4px;
   color: rgb(113, 118, 123);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -134,13 +133,12 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
 .xc-post-count {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  min-width: 34px;
+  gap: 2px;
 }
 .xc-post-count svg {
   flex: none;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.4;
