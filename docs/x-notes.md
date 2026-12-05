@@ -370,3 +370,9 @@
   （追蹤中）`click()`，走跟使用者按分頁一樣的路（click 監聽先把 X 的清單藏起來等）。X 會記住選的分頁。
 - Explore 的結構：`primaryColumn > div > [搜尋框和分頁列（nav）, 高度 0 的 div, 內容（section、h1）]`。只留第一個 div，裡面的 nav 也藏。
 - 新聞故事頁 `/i/trending/<id>`、Global Trending：`history.replaceState` 換成 `/explore` 再發 popstate（X 的路由跟著換），上一頁不會回到那裡。
+
+## 回覆／轉推／喜歡的數字（2.68，2026-12-05）
+
+- 使用者要的：清單和樹狀回覆的卡片都顯示，小灰圖示（自己畫的簡單線條）加縮寫數字，0 也顯示，引用的貼文不顯示。
+- 資料：`legacy.reply_count`、`retweet_count`、`favorite_count`。存著的舊快取沒有這些欄位就不畫，X 的新資料到了才有。
+- 放在作者那一行最右邊（margin-left: auto、flex: none），名稱太長時名稱和 @帳號先省略。每個數字最少 34px 寬，大部分對得齊。

@@ -104,6 +104,36 @@ html.xc-feed-on [data-testid="primaryColumn"] [role="status"]:has([data-testid="
   color: rgb(113, 118, 123);
   font-size: 13px;
 }
+/* 回覆、轉推、喜歡的數字（content.js 的 countsOf）：作者那一行的最右邊，名稱太長時名稱先省略 */
+.xc-post-counts {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+  padding-left: 8px;
+  color: rgb(113, 118, 123);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.xc-post-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 34px;
+}
+.xc-post-count svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+html.xc-classic .xc-post-counts {
+  color: rgb(136, 153, 166);
+}
 /* 小標籤（img vid link poll）：小字、外面一圈細的灰框，每一塊一個框 */
 .xc-post-emoji > span,
 [data-xc-emoji]::after {

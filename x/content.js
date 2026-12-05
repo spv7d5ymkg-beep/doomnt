@@ -489,6 +489,8 @@
       poll: !!c.poll,
       media: m.items,
       card: c.card && (c.card.img || c.card.title) ? c.card : null,
+      // 回覆、轉推、喜歡的數字（作者那一行顯示，content.js 的 countsOf；引用的貼文不顯示）
+      counts: { reply: L.reply_count || 0, repost: L.retweet_count || 0, like: L.favorite_count || 0 },
       quote: quote
         ? {
             name: quote.name,
@@ -840,7 +842,29 @@
     head.append(who, el("span", "xc-post-meta", "@" + p.handle + (p.time ? " · " + ago(p.time) : "")));
     const e = emojiOf(p);
     if (e) head.appendChild(e);
+    const c = countsOf(p);
+    if (c) head.appendChild(c);
     return head;
+  }
+  // 回覆、轉推、喜歡的數字：作者那一行的最右邊，小灰圖示加縮寫的數字（1.2K），0 也顯示（每一則對得齊）。
+  // 只是看的，不能按（要互動就點進貼文用 X 自己的按鈕）。舊的快取沒有數字就不畫（2026-12-05 使用者要的）
+  const COUNT_ICONS = {
+    reply: '<path d="M3 3.5h10a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H8.2L5 13.5V11H3a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/>',
+    repost: '<path d="M2.5 7V5.5a1 1 0 0 1 1-1h9M10.5 2.5l2 2-2 2M13.5 9v1.5a1 1 0 0 1-1 1h-9M5.5 13.5l-2-2 2-2"/>',
+    like: '<path d="M8 13.5S2.5 10.4 2.5 6.4A2.9 2.9 0 0 1 8 5.1a2.9 2.9 0 0 1 5.5 1.3c0 4-5.5 7.1-5.5 7.1z"/>',
+  };
+  function countsOf(p) {
+    if (!p.counts) return null;
+    const box = el("span", "xc-post-counts");
+    for (const k of ["reply", "repost", "like"]) {
+      const n = p.counts[k] || 0;
+      const item = el("span", "xc-post-count");
+      item.title = t(k === "reply" ? "xCountReplies" : k === "repost" ? "xCountReposts" : "xCountLikes", { n: n.toLocaleString() });
+      item.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + COUNT_ICONS[k] + "</svg>";
+      item.appendChild(document.createTextNode(countText(n)));
+      box.appendChild(item);
+    }
+    return box;
   }
   // X 的網址：站內換頁（不重新載入整頁），Doomn't 的清單狀態才留得住；按著 Cmd／Ctrl 等照瀏覽器原本的方式開新分頁
   // X 的路由每一筆歷史都有 state.key（{ key: "6 碼" }）；沒有 key 的話，在那一頁打開回覆視窗（/compose/post）時，
