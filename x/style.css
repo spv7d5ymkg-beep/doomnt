@@ -571,37 +571,46 @@ html.xc-classic #xc-treplies {
   --xc-tline: rgb(61, 84, 102);
 }
 #xc-tanc {
-  padding: 4px 0 0 16px;
+  padding: 8px 12px 0;
 }
 #xc-tanc:empty {
   display: none;
 }
 #xc-treplies {
-  padding-bottom: 40px;
+  padding: 0 12px 40px 0;
 }
+/* 每一則也是圓角卡片（跟清單一樣的淡底色），卡片之間留 8px；線畫在卡片左邊的空白裡，彎到下一層卡片的左邊。2026-12-05 使用者要的
+   頭像在卡片裡 x = 10px（中心 30px），線在 left 29px；每層往右縮 40px（content.js 的 TSTEP） */
 .xc-tnode {
   position: relative;
+  display: flow-root;
 }
 .xc-tnode > .xc-post {
-  --xc-av-x: 0px;
-  padding: 10px 16px 6px 52px;
+  --xc-av-x: 10px;
+  margin-bottom: 8px;
+  padding: 10px 16px 6px 62px;
   border-bottom: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--xc-fg, #e7e9ea) 5%, transparent);
+}
+.xc-tnode > .xc-post:hover {
+  background: color-mix(in srgb, var(--xc-fg, #e7e9ea) 7%, transparent);
 }
 .xc-tnode > .xc-post:has(> .xc-post-social) {
   min-height: 40px;
 }
-/* 頭像下面往下的線（這則底下有回覆才有）：頭像底（10 + 40）再空 4px */
+/* 頭像下面往下的線（這則底下有回覆才有）：頭像底（10 + 40）再空 4px，穿過卡片底下的空白接到下一層 */
 .xc-tnode[data-xc-kids] > .xc-post::before {
   content: "";
   position: absolute;
   top: 54px;
-  bottom: 0;
-  left: 19px;
+  bottom: -8px;
+  left: 29px;
   border-left: 2px solid var(--xc-tline);
 }
 .xc-tkids {
   position: relative;
-  margin-left: 32px;
+  margin-left: 40px;
 }
 /* 回覆、「顯示 N 則回覆」：從上一層的線彎過來（最後一個以外，線繼續往下接到下一個） */
 .xc-tkids > .xc-tnode::before,
@@ -609,8 +618,8 @@ html.xc-classic #xc-treplies {
   content: "";
   position: absolute;
   top: 0;
-  left: -13px;
-  width: 10px;
+  left: -11px;
+  width: 9px;
   height: 30px;
   border-bottom: 2px solid var(--xc-tline);
   border-left: 2px solid var(--xc-tline);
@@ -626,18 +635,18 @@ html.xc-classic #xc-treplies {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -13px;
+  left: -11px;
   border-left: 2px solid var(--xc-tline);
   pointer-events: none;
 }
-/* 可以點的那一條：左邊整個空白（32px 寬），滑過去線變深 */
+/* 可以點的那一條：左邊整個空白（40px 寬），滑過去線變深 */
 .xc-tline {
   position: absolute;
   z-index: 1;
   top: 0;
   bottom: 0;
-  left: -32px;
-  width: 32px;
+  left: -40px;
+  width: 40px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -692,9 +701,9 @@ html.xc-classic .xc-tmore {
   font-size: 13px;
 }
 /* 最上面一層（貼文本身的回覆）：不畫線接到貼文本身（進了貼文頁，回覆當然都是回這一則；多一條線反而看不清誰回誰，2026-12-05 使用者要的），
-   靠左對齊貼文本身的內容（左邊留 16px）。線只畫在回覆和回覆的回覆之間 */
+   靠左（左邊留 12px）。線只畫在回覆和回覆的回覆之間 */
 .xc-tkids.xc-ttop {
-  margin-left: calc(var(--xc-fdepth, 0px) + 16px);
+  margin-left: calc(var(--xc-fdepth, 0px) + 12px);
 }
 .xc-ttop > .xc-tnode::before,
 .xc-ttop > .xc-tnode::after,
@@ -716,8 +725,8 @@ html.xc-thread [data-xc-focal][data-xc-anc] > div::before {
   position: absolute;
   z-index: 1;
   top: 0;
-  left: 3px;
-  width: 11px;
+  left: 1px;
+  width: 13px;
   height: 32px;
   border-bottom: 2px solid var(--xc-tline, rgba(113, 118, 123, 0.45));
   border-left: 2px solid var(--xc-tline, rgba(113, 118, 123, 0.45));
