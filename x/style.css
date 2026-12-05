@@ -645,9 +645,16 @@ html.xc-classic .xc-tmore {
   color: rgb(113, 118, 123);
   font-size: 13px;
 }
-/* 最上面一層（貼文本身的回覆）：線對齊貼文本身的頭像中心（X 的頭像 40px、左邊留 16px） */
+/* 最上面一層（貼文本身的回覆）：不畫線接到貼文本身（進了貼文頁，回覆當然都是回這一則；多一條線反而看不清誰回誰，2026-12-05 使用者要的），
+   靠左對齊貼文本身的內容（左邊留 16px）。線只畫在回覆和回覆的回覆之間 */
 .xc-tkids.xc-ttop {
-  margin-left: calc(var(--xc-fdepth, 0px) + 16px + 20px + 13px);
+  margin-left: calc(var(--xc-fdepth, 0px) + 16px);
+}
+.xc-ttop > .xc-tnode::before,
+.xc-ttop > .xc-tnode::after,
+.xc-ttop > .xc-tmore::before,
+.xc-ttop > .xc-tmore::after {
+  display: none;
 }
 /* 貼文本身：跟上層貼文一樣往右縮，從最後一則上層貼文的線彎過來 */
 /* 貼文本身固定在清單最上面：上層貼文那幾格藏起來以後，X 要晚一格畫面才把它的 translateY 改成 0（中間那一格貼文往下跳約 200px，2026-12-04 量到） */
