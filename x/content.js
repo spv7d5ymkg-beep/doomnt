@@ -1664,6 +1664,9 @@
       tSig = "";
     }
     const f = tNode(id);
+    // 等多久從 X 畫出貼文本身那一格才開始算：X 自己還在載入（新分頁量到 8 秒）時資料本來就還沒來，
+    // 從網址變了就開始算的話會等不到、改回 X 原本的清單（2026-12-05 量到）
+    if (!f.fetched && !tMark(id)) tSince = Date.now();
     if (!f.fetched && !f.loading) {
       // X 沒有要（例如按上一頁回來，X 用自己的快取）：等一下還沒有就自己要；沒有樣板可用、等太久就照常顯示 X 原本的清單
       const waited = Date.now() - tSince;
