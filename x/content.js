@@ -1321,11 +1321,19 @@
       }, ms);
     }
   }
+  // Vimium 等鍵盤捲動外掛會把 j／k 的 keydown 攔下來，上面的 keydown 收不到（2026-12-05 使用者回報：從貼文回首頁後 j／k 捲不動，
+  // 量到頁面一個 keydown 都沒收到，捲下去 2.5 秒內被拉回來）。所以也看捲動本身：一次只動一點（平滑捲動、方向鍵）是使用者在捲；
+  // X 把位置設回它記的那種是一次跳很遠
+  const SMALL_STEP = 150;
+  let lastScrollY = window.scrollY;
   window.addEventListener(
     "scroll",
     () => {
+      const dy = Math.abs(window.scrollY - lastScrollY);
+      lastScrollY = window.scrollY;
       const r = restoreTo;
       if (!r) return;
+      if (dy > 0 && dy < SMALL_STEP && Math.abs(window.scrollY - r.y) > 1) userScrolled = Date.now();
       if (Date.now() > r.until || userScrolled > r.start || (!shownKey && !tShown)) {
         restoreTo = null;
         return;
