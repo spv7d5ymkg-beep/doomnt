@@ -242,22 +242,28 @@
   // 下次打開時先用快取馬上畫出格狀版面，背景照常載入，新貼文依時間插進最前面、舊資料被新的覆蓋。
   // 圖片網址幾天內有效，瀏覽器也已經快取過同一個網址的圖片，所以圖片也是馬上出現；
   // 網址過期載入失敗的格子，改成重新到動態裡找圖片（見 ensureGrid 的 error 監聽）。
-  // （鍵值換過：舊的 igGridCache 裡混進了演算法推薦的貼文，整個丟掉）
-  const CACHE_KEY = "igGridCache2";
-  chrome.storage.local.remove("igGridCache");
+  // 每個帳號各存一份（鍵值是登入帳號的 ID，cookie 的 ds_user_id）：同時登入兩個帳號、切來切去時，
+  // 只存一份的話會先拿到另一個帳號的貼文，兩邊的動態混在一起（2026-12-05 使用者回報）。
+  // 鍵值換過：igGridCache 混進了演算法推薦的貼文，igGridCache2 沒有分帳號，都整個丟掉
+  const CACHE_KEY = "igGridCache3";
+  chrome.storage.local.remove(["igGridCache", "igGridCache2"]);
   const CACHE_MAX_AGE = 3 * 24 * 3600 * 1000;
   const CACHE_POSTS = 72;
+  const CACHE_ACCOUNTS = 5; // 最多存幾個帳號，最久沒用的先丟
+  const accountId = () => (document.cookie.match(/(?:^|; )ds_user_id=(\d+)/) || [])[1] || null;
+  const cacheAccount = accountId(); // 這一頁是哪個帳號的（Instagram 切換帳號會整頁重新載入）
   let gridCache = null; // 讀進來的快取貼文（還沒放進 posts 的）
   let liveCount = 0; // 這次載入頁面時，動態裡實際看到的貼文數
   let caughtUp = false; // 新載入的貼文已經接上快取（見 collect）
   // 目前可以用的貼文數：接上快取後，快取裡的也算；否則只算這次實際載入的
   const haveCount = () => (caughtUp ? posts.length : liveCount);
-  chrome.storage.local.get({ [CACHE_KEY]: null }, (r) => {
-    const c = r[CACHE_KEY];
-    if (!c || !Array.isArray(c.posts) || Date.now() - c.at > CACHE_MAX_AGE) return;
-    gridCache = c.posts;
-    if (feedHref) seedFromCache(); // 格狀版面已經開了：補進去
-  });
+  if (cacheAccount)
+    chrome.storage.local.get({ [CACHE_KEY]: null }, (r) => {
+      const c = r[CACHE_KEY] && r[CACHE_KEY][cacheAccount];
+      if (!c || !Array.isArray(c.posts) || Date.now() - c.at > CACHE_MAX_AGE) return;
+      gridCache = c.posts;
+      if (feedHref) seedFromCache(); // 格狀版面已經開了：補進去
+    });
   function seedFromCache() {
     if (!gridCache) return;
     for (const c of gridCache) {
@@ -274,11 +280,19 @@
   function saveCache() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
+      // 沒登入，或這一頁開著的時候換了帳號（記憶體裡的貼文是原本那個帳號的）：不存
+      if (!cacheAccount || accountId() !== cacheAccount) return;
       const keep = posts.filter((p) => p.img && p.time).slice(0, CACHE_POSTS);
       const out = keep.map(({ id, user, img, likes, comments, video, carousel, time }) => ({
         id, user, img, likes, comments, video, carousel, time,
       }));
-      chrome.storage.local.set({ [CACHE_KEY]: { at: Date.now(), posts: out } });
+      chrome.storage.local.get({ [CACHE_KEY]: null }, (r) => {
+        const all = r[CACHE_KEY] && typeof r[CACHE_KEY] === "object" ? r[CACHE_KEY] : {};
+        all[cacheAccount] = { at: Date.now(), posts: out };
+        const ids = Object.keys(all).sort((a, b) => (all[b].at || 0) - (all[a].at || 0));
+        for (const id of ids.slice(CACHE_ACCOUNTS)) delete all[id];
+        chrome.storage.local.set({ [CACHE_KEY]: all });
+      });
     }, 1000);
   }
 
