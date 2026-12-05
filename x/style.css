@@ -343,6 +343,23 @@ html.xc-classic .xc-post-text .xc-link {
 .xc-post-more:hover {
   background: rgba(29, 155, 240, 0.1);
 }
+/* 清單裡的卡片：圓角、之間留空，底色比背景稍亮一點（X 目前的文字色疊 5%，深色、深藍、淺色主題都適用），沒有框線。
+   圓角 16px、間距 12px、離欄位兩邊 12px。貼文頁的樹狀回覆不套（線要畫在沒有框的卡片旁邊才好讀）。2026-12-05 使用者選的（範例頁的 A） */
+#xc-feed {
+  padding-top: 12px;
+}
+#xc-feed > .xc-post {
+  margin: 0 12px 12px;
+  border-bottom: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--xc-fg, #e7e9ea) 5%, transparent);
+}
+#xc-feed > .xc-post:hover {
+  background: color-mix(in srgb, var(--xc-fg, #e7e9ea) 7%, transparent);
+}
+#xc-feed > .xc-feed-msg {
+  border-bottom: 0;
+}
 /* 「追蹤中」：上次看到這裡 */
 .xc-feed-line {
   display: flex;
