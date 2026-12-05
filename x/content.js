@@ -1254,9 +1254,9 @@
         next.title = "";
         return;
       }
-      next.textContent = t("xNextWait", { n: Math.max(1, Math.ceil((nextWait.until - Date.now()) / 1000)) });
+      next.textContent = t("nextWait", { n: Math.max(1, Math.ceil((nextWait.until - Date.now()) / 1000)) });
       next.setAttribute("data-xc-wait", "");
-      next.title = t("xNextCancel");
+      next.title = t("nextCancel");
     };
     label();
     next.addEventListener("click", () => {
@@ -1277,7 +1277,7 @@
         }
         const btn = document.querySelector('#xc-pager [data-go="1"]');
         if (Date.now() < w.until) {
-          if (btn) btn.textContent = t("xNextWait", { n: Math.max(1, Math.ceil((w.until - Date.now()) / 1000)) });
+          if (btn) btn.textContent = t("nextWait", { n: Math.max(1, Math.ceil((w.until - Date.now()) / 1000)) });
           return;
         }
         clearNextWait();

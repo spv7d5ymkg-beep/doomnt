@@ -1,7 +1,7 @@
 // 自我檢查：網站改版後，Doomn't 依賴的元素可能改名或不見，功能就悄悄失效。
 // 這份腳本在每個頁面穩定下來後檢查「這一頁該有的東西還在不在、該藏的有沒有露出來」，
 // 把結果存在 chrome.storage.local 的 health，工具列小視窗會在每個網站的設定區顯示（popup/popup.js）。
-//   health = { youtube: { 檢查名稱: { ok, fails, at } }, instagram: {…}, fourchan: {…} }
+//   health = { youtube: { 檢查名稱: { ok, fails, at } }, instagram: {…}, x: {…} }
 // - 每項檢查回傳 true（正常）、false（有問題）或 null（這一頁不適用，不記錄）。
 // - fails 是連續失敗的次數；小視窗只在連續失敗 2 次以上才提醒，避免頁面載入慢造成的誤報。
 // - 只看 DOM，不碰各網站 content script 的內部狀態，所以那些腳本壞掉時這裡照樣能回報。
@@ -12,8 +12,6 @@
     ? "youtube"
     : /(^|\.)instagram\.com$/.test(host)
       ? "instagram"
-      : /(^|\.)4chan(nel)?\.org$/.test(host)
-        ? "fourchan"
         : /(^|\.)(x|twitter)\.com$/.test(host)
           ? "x"
           : null;
@@ -107,19 +105,6 @@
       };
     },
 
-    fourchan() {
-      if (!root.classList.contains("doomnt-4chan")) return {}; // 過濾關掉了
-      const home = /^(www\.)?4chan\.org$/.test(host) && path() === "/";
-      const board = /^boards\./.test(host);
-      return {
-        // 首頁：看板分類有找到，而且有藏起看板
-        fcBoards: !home ? null : q("#boards .column > ul").length > 0 && q(".doomnt-hide").length > 0,
-        // 首頁：熱門討論串區塊還在
-        fcPopular: !home ? null : !!document.querySelector("#popular-threads"),
-        // 看板頁：上方的看板列有找到
-        fcNav: !board ? null : !!document.querySelector("#boardNavDesktop, .boardList"),
-      };
-    },
 
     x() {
       const p = path();
@@ -181,8 +166,8 @@
     if (dead) return;
     // 分頁在背景時網站不會把內容畫出來，檢查會誤報：等回到前景
     if (document.hidden) return;
-    // Doomn't 自己的載入動畫還在，或是 Cloudflare 的「請稍候」驗證頁（4chan 常出現，通過後會自己重新載入）：頁面還沒好。
-    // 驗證頁不是網站本身，在那裡檢查一定失敗（2026-11-30 在 4chan 首頁遇到）
+    // Doomn't 自己的載入動畫還在，或是 Cloudflare 的「請稍候」驗證頁（通過後會自己重新載入）：頁面還沒好。
+    // 驗證頁不是網站本身，在那裡檢查一定失敗
     const challenge = document.querySelector(
       '[id^="challenge-"], #cf-wrapper, .cf-turnstile, script[src*="/cdn-cgi/challenge-platform/"][src*="chl"]',
     );

@@ -1,7 +1,7 @@
 // 開發用自動重載（只在開發者的資料夾裡有作用）。
 // 擴充功能是「載入未封裝項目」安裝的，改完程式通常要到 chrome://extensions 按重新載入。
 // 有了這個檔案後，開發時只要寫入 dev/.stamp（例如 `date +%s > dev/.stamp`），
-// 開著的 YouTube／Instagram／X／4chan 分頁就會讓擴充功能自己重載，再重新整理頁面。
+// 開著的 YouTube／Instagram／X 分頁就會讓擴充功能自己重載，再重新整理頁面。
 // - dev/.stamp 列在 .gitignore 裡，從 GitHub 下載的版本沒有這個檔：這裡會回覆 dev:false，
 //   dev/reload.js 就不再詢問，什麼事都不做。
 // - 基準值存在 chrome.storage.session：service worker 被關掉再叫醒時還在，擴充功能重載後會清空，

@@ -82,6 +82,10 @@ html.igc-stories-only main article {
 html.__fb-dark-mode #igc-pager button:hover:not(:disabled) {
   filter: brightness(1.25);
 }
+#igc-pager button[data-doomnt-wait] {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
 #igc-pager button:disabled {
   opacity: 0.4;
   cursor: default;

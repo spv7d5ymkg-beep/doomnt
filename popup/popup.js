@@ -1,14 +1,5 @@
 // 開關和語言都存在 chrome.storage.local，content script 會即時跟著改
 
-// 4chan 過濾
-const box = document.getElementById("fourchan");
-chrome.storage.local.get({ fourchan: true }, ({ fourchan }) => {
-  box.checked = fourchan;
-});
-box.addEventListener("change", () => {
-  chrome.storage.local.set({ fourchan: box.checked });
-});
-
 // Instagram：首頁右側的推薦帳號、右下角的訊息按鈕（預設都藏起來）
 // 灰階模式：每個網站各一個開關（預設關閉，見 common/gray.js）
 for (const [id, key, def] of [
@@ -16,7 +7,6 @@ for (const [id, key, def] of [
   ["igDm", "igDmHidden", true],
   ["grayYoutube", "grayYoutube", false],
   ["grayInstagram", "grayInstagram", false],
-  ["grayFourchan", "grayFourchan", false],
   ["grayX", "grayX", false],
   ["xClassic", "xClassic", false],
   ["xNoAlgo", "xNoAlgo", true],
@@ -43,7 +33,6 @@ function applyLang(lang) {
 const SITES = [
   ["youtube", "YouTube"],
   ["instagram", "Instagram"],
-  ["fourchan", "4chan"],
   ["x", "X"],
 ];
 let usageDays = {};

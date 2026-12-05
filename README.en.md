@@ -2,13 +2,13 @@
 
 English | [繁體中文](README.md)
 
-A Chrome extension that stops endless scrolling on YouTube and Instagram, and blocks adult boards on 4chan. It hides short videos and algorithm-driven feeds, leaving only what you choose to watch.
+A Chrome extension that stops endless scrolling on YouTube and Instagram. It hides short videos and algorithm-driven feeds, leaving only what you choose to watch.
 
 ## YouTube
 
 - No Shorts anywhere (sidebar, home, search results, subscriptions, channel tabs); `/shorts/` links open in the regular player instead
 - The home page recommendations are gone, leaving just the search bar and your subscriptions
-- Subscriptions are split into pages of 15 videos with "← Previous / Next →" buttons instead of endless scrolling
+- Subscriptions are split into pages of 15 videos with "← Previous / Next →" buttons instead of endless scrolling; Next → waits 5 seconds (the button counts down; click again to cancel), while ← Previous is instant
 - Text-only lists across the site: subscriptions, search results, channel pages, playlists, Watch Later, history, the You page and the playlist panel on the watch page drop thumbnails and playlist covers, one video per row (title; channel • views • upload time • length)
 - Subscriptions drop the "Most relevant" shelf; a red line separates today's uploads from earlier ones, labeled "EARLIER"
 - Avatars and channel banners still show; video rows get the channel's small avatar before its name. Blocks that feature other channels (featured channels, channels in search results) are one per row like videos, with the subscribe button next to the name
@@ -23,7 +23,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - Stories are no longer a sideways-scrolling row: everyone's avatar wraps into rows so you see them all at once, unseen first and seen ones faded at the end
 - Clicking an avatar plays only that person's stories, with no other accounts on the sides, and returns to the homepage when they finish
 - Opening a post from a profile no longer shows the previous/next post arrows on either side, so you can't flip through post after post
-- Posts mode is a three-column grid like the Explore page, 12 posts per page with "← Previous / Next →" buttons instead of endless scrolling; hovering a tile shows the account, likes and comments, and clicking opens the full post in a popup over the grid (it never leaves the page)
+- Posts mode is a three-column grid like the Explore page, 12 posts per page with "← Previous / Next →" buttons instead of endless scrolling, and Next → also waits 5 seconds; hovering a tile shows the account, likes and comments, and clicking opens the full post in a popup over the grid (it never leaves the page)
 - The grid remembers the posts it last loaded, so switching back to Posts shows them instantly while newer posts load in the background and appear at the top
 - Posts from before today are dimmed (a little brighter on hover, but still dimmer than today's), so you can tell at a glance which ones are new
 - Hides Reels; a single Reel opens as a regular post page, so you can't keep swiping
@@ -31,13 +31,6 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 - Suggested accounts on the right of the homepage (and your account above them) are hidden by default and the rest is centered; turn this off from the Doomn't toolbar icon
 - The floating Messages button in the bottom-right corner is hidden by default; turn the option off to show it on the homepage and in the Posts grid
 - Removes ads, suggested posts, and "More posts from …" under a post
-
-## 4chan
-
-- Hides all adult boards on the home page, plus every board under Misc except /pol/; the board list at the top of each page too
-- Opening or clicking a link to these boards sends you back to the 4chan home page
-- Popular threads on the home page always show SFW content only, with the toggle removed
-- Click the Doomn't icon in the toolbar to turn the 4chan filter on or off (on by default)
 
 ## X
 
@@ -56,13 +49,13 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram, and bl
 
 ## Usage stats
 
-- Click the Doomn't icon in the toolbar: the top shows how long you spent on YouTube, Instagram, 4chan and X today, how many times you opened each, whether that is more or less than yesterday, and a bar chart of the last 7 days
+- Click the Doomn't icon in the toolbar: the top shows how long you spent on YouTube, Instagram and X today, how many times you opened each, whether that is more or less than yesterday, and a bar chart of the last 7 days
 - Time only counts while the tab is in front and the window is focused; coming back after more than 30 seconds counts as a new open
 - The data stays on your computer, is never sent anywhere, and only the last 8 days are kept
 
 ## Greyscale
 
-- Click the Doomn't icon in the toolbar and expand YouTube, Instagram, 4chan or X under Settings to turn on Greyscale for that site: the whole site turns black and white, including videos and images (off by default)
+- Click the Doomn't icon in the toolbar and expand YouTube, Instagram or X under Settings to turn on Greyscale for that site: the whole site turns black and white, including videos and images (off by default)
 
 ## Self-check
 

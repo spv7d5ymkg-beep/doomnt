@@ -298,7 +298,19 @@
       pager.addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-go]");
         if (!btn || btn.disabled) return;
-        subsPage = Math.max(0, subsPage + Number(btn.dataset.go));
+        // 下一頁要等 5 秒（common/nextwait.js）；上一頁馬上換
+        if (Number(btn.dataset.go) > 0) {
+          const tag = subsTag();
+          doomntNextWait.toggle(tag, paginateSubscriptions, () => {
+            if (subsTag() !== tag) return; // 換了地方或頁
+            subsPage++;
+            paginateSubscriptions();
+            window.scrollTo({ top: 0, behavior: "instant" });
+          });
+          return;
+        }
+        doomntNextWait.cancel();
+        subsPage = Math.max(0, subsPage - 1);
         paginateSubscriptions();
         window.scrollTo({ top: 0, behavior: "instant" });
       });
@@ -315,8 +327,9 @@
     setText(prev, t("prev"));
     setText(label, t("page", { n: subsPage + 1 }));
     setProp(next, "disabled", !pageFull || lastPage);
-    setText(next, lastPage ? t("noMoreVideos") : t("next"));
+    doomntNextWait.label(next, subsTag(), lastPage ? t("noMoreVideos") : t("next"));
   }
+  const subsTag = () => location.pathname + "|" + subsPage;
 
   // ---------- 清單模式：影片長度與觀看次數（style.css 藏起了全站的縮圖） ----------
   // 影片長度（播放清單則是影片數）只印在縮圖上，所以複製到每支影片文字列的最後。

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "2.68.0",
+  "version": "2.69.0",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "permissions": [
@@ -23,7 +23,7 @@
     "default_popup": "popup/popup.html"
   },
   "background": {
-    "service_worker": "dev/worker.js"
+    "service_worker": "background.js"
   },
   "content_scripts": [
     {
@@ -37,6 +37,7 @@
       "js": [
         "common/gray.js",
         "common/i18n.js",
+        "common/nextwait.js",
         "youtube/content.js",
         "common/usage.js",
         "common/health.js"
@@ -54,25 +55,8 @@
       "js": [
         "common/gray.js",
         "common/i18n.js",
+        "common/nextwait.js",
         "instagram/content.js",
-        "common/usage.js",
-        "common/health.js"
-      ],
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "https://4chan.org/*",
-        "https://*.4chan.org/*",
-        "https://*.4channel.org/*"
-      ],
-      "css": [
-        "fourchan/style.css",
-        "common/gray.css"
-      ],
-      "js": [
-        "common/gray.js",
-        "fourchan/content.js",
         "common/usage.js",
         "common/health.js"
       ],
@@ -111,9 +95,6 @@
       "matches": [
         "https://www.youtube.com/*",
         "https://www.instagram.com/*",
-        "https://4chan.org/*",
-        "https://*.4chan.org/*",
-        "https://*.4channel.org/*",
         "https://x.com/*",
         "https://twitter.com/*"
       ],

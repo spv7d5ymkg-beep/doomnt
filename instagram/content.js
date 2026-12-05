@@ -573,7 +573,19 @@
       }
       const btn = e.target.closest("#igc-pager button[data-go]");
       if (btn && !btn.disabled) {
-        feedPage = Math.max(0, feedPage + Number(btn.dataset.go));
+        // 下一頁要等 5 秒（common/nextwait.js）；上一頁馬上換
+        if (Number(btn.dataset.go) > 0) {
+          const tag = gridTag();
+          doomntNextWait.toggle(tag, renderGrid, () => {
+            if (gridTag() !== tag) return; // 換了地方或頁
+            feedPage++;
+            grid.scrollTop = 0;
+            renderGrid();
+          });
+          return;
+        }
+        doomntNextWait.cancel();
+        feedPage = Math.max(0, feedPage - 1);
         grid.scrollTop = 0;
         renderGrid();
       }
@@ -755,7 +767,7 @@
     const midnight = new Date().setHours(0, 0, 0, 0);
     // 只比對畫面上看得到的欄位（貼文在背景動態裡的位置 y 等一直在變，不算）
     const shown = items.map((p) => [p.id, p.img, p.user, p.likes, p.comments, p.video, p.carousel, p.time < midnight]);
-    const sig = JSON.stringify([doomntI18n.lang, feedPage, ended, loadingPage, shown]);
+    const sig = JSON.stringify([doomntI18n.lang, feedPage, ended, loadingPage, shown, doomntNextWait.left(gridTag())]);
     if (sig === gridSig) return;
     gridSig = sig;
     saveCache();
@@ -769,8 +781,9 @@
     setText(prev, t("prev"));
     setText(label, t("page", { n: feedPage + 1 }));
     next.disabled = lastPage || loadingPage;
-    setText(next, lastPage ? t("noMorePosts") : t("next"));
+    doomntNextWait.label(next, gridTag(), lastPage ? t("noMorePosts") : t("next"));
   }
+  const gridTag = () => feedHref + "|" + feedPage;
 
   // 格狀版面第一頁載滿、圖片都載入好之前不顯示（只看到載入動畫），好了才一次出現；最多等 GRID_WAIT_MAX
   const GRID_WAIT_MAX = 8000;

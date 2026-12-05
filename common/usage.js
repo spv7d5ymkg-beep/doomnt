@@ -1,6 +1,6 @@
 // 使用統計：記錄每個網站每天花了多久、打開幾次，給工具列小視窗顯示（popup/popup.js）。
 // 資料只存在這台電腦的 chrome.storage.local（鍵值 usage），不會傳到任何地方。
-//   usage = { days: { "2026-11-16": { youtube: { ms, opens }, instagram: {…}, fourchan: {…} } }, last: { youtube: 時間戳, … } }
+//   usage = { days: { "2026-11-16": { youtube: { ms, opens }, instagram: {…}, x: {…} } }, last: { youtube: 時間戳, … } }
 // - 時間：只算「分頁在前景、而且視窗有焦點」的時候（放在背景播音樂、切到別的視窗都不算）。
 //   每秒累計一次，每 FLUSH_MS 或分頁切到背景／關閉時寫進儲存空間。同一時間只有一個分頁有焦點，不會互相覆蓋。
 //   寫入成功後會在 <html data-doomnt-usage="網站 秒數 次數"> 留下目前的數字。
@@ -12,8 +12,6 @@
     ? "youtube"
     : /(^|\.)instagram\.com$/.test(host)
       ? "instagram"
-      : /(^|\.)4chan(nel)?\.org$/.test(host)
-        ? "fourchan"
         : /(^|\.)(x|twitter)\.com$/.test(host)
           ? "x"
           : null;
@@ -36,7 +34,6 @@
   // 儲存空間裡目前的資料，在記憶體裡留一份（一開始讀一次，之後別的分頁寫入時跟著更新）。
   // 寫入時直接改這一份再整個存回去，不用「先讀再寫」：
   // 先讀再寫要等一次非同步回呼，換頁或關分頁時頁面已經沒了、回呼不會執行，那一段時間就丟了
-  // （4chan 每點一個連結都是整頁載入，幾乎每一頁都會丟）
   let usage = null; // null = 還沒讀到
   const norm = (u) => {
     u = u && typeof u === "object" ? u : {};

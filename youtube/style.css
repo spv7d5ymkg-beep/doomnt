@@ -752,6 +752,10 @@ ytc-duration .ytc-live {
 #ytc-pager button[data-go="1"]:hover:not(:disabled) {
   background: #272727;
 }
+#ytc-pager button[data-doomnt-wait] {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
 #ytc-pager button:disabled {
   opacity: 0.4;
   cursor: default;
