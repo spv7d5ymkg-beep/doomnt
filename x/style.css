@@ -384,6 +384,11 @@ html.xc-classic .xc-post-text .xc-link {
   opacity: 0.35;
   cursor: default;
 }
+/* 下一頁倒數中（content.js 的 pagerEl）：數字寬度固定，按鈕不會跟著數字變寬變窄 */
+#xc-pager button[data-xc-wait] {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
 
 /* 舊 Twitter 主題：自己的清單的外框和次要文字也換成 Dim 的灰藍 */
 html.xc-classic .xc-post,
@@ -682,3 +687,15 @@ html.xc-classic.xc-thread [data-xc-focal][data-xc-anc] > div::before {
   border-color: rgb(61, 84, 102);
 }
 
+
+/* ========== 關掉演算法推薦（content.js 的 noAlgo，html.xc-noalgo） ==========
+   首頁的分頁列：第一個「為你推薦」藏起來（content.js 會切到「追蹤中」）。
+   Explore（html.xc-explore）：只留最上面的搜尋框，分頁列（Explore／Trending／News…）和底下的內容都藏起來。
+   X 的結構（2026-12-05 量）：primaryColumn > div > [搜尋框和分頁列, 空的, 內容（section）] */
+html.xc-noalgo.xc-home [data-testid="primaryColumn"] [role="tablist"] > [role="presentation"]:first-child {
+  display: none !important;
+}
+html.xc-noalgo.xc-explore [data-testid="primaryColumn"] > div > div:not(:first-child),
+html.xc-noalgo.xc-explore [data-testid="primaryColumn"] > div > div:first-child nav {
+  display: none !important;
+}

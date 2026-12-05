@@ -307,25 +307,44 @@ select:focus-visible {
   cursor: default;
 }
 
-/* X 的滑桿 */
+/* X 每頁幾則：10／30 兩個選項並排 */
 .row.limits .text {
   gap: 6px;
 }
-.limit {
-  display: grid;
-  grid-template-columns: 1fr 120px 32px;
-  align-items: center;
-  gap: 8px;
+.seg {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.4));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg label {
+  cursor: pointer;
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg span {
+  display: block;
+  min-width: 44px;
+  padding: 4px 12px;
   font-size: 12px;
-}
-.limit input[type="range"] {
-  width: 100%;
-  accent-color: var(--accent);
-}
-.limit output {
-  text-align: right;
   font-weight: 600;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.seg label + label span {
+  border-left: 1px solid var(--line, rgba(127, 127, 127, 0.4));
+}
+.seg input:checked + span {
+  background: var(--accent);
+  color: #fff;
+}
+.seg input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* X 的額度關掉時（popup.js 的 showXLimits）：狀態和滑桿收起來 */

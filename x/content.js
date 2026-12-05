@@ -21,9 +21,10 @@
   const { t } = doomntI18n; // 介面語言（common/i18n.js）
 
   // ---------- 可調整的數值 ----------
-  const PAGE_SIZE = 20; // 每頁幾則的預設值（工具列小視窗的滑桿可以改，存在 xPageSize，範圍 PAGE_MIN～PAGE_MAX）
-  const PAGE_MIN = 10;
-  const PAGE_MAX = 100;
+  // 每頁幾則：只有 10 和 30 兩種（工具列小視窗選，存在 xPageSize；2.67 以前是 10～100 的滑桿，20 以下當 10、以上當 30）
+  const PAGE_SIZES = [10, 30];
+  const PAGE_SIZE = 10;
+  const NEXT_WAIT_S = 5; // 按「下一頁」要等幾秒才換頁（上一頁不用等；2026-12-05 使用者要的）
   const VISIBLE_RATIO = 0.5; // 「追蹤中」：貼文至少這個比例在畫面裡才算看過
   const DWELL_MS = 1000; // 而且要停留這麼久
   const SEEN_ID_CAP = 500; // 「追蹤中」最多記住幾則看過的貼文
@@ -37,6 +38,17 @@
   const setClass = (el, name, on) => {
     if (el.classList.contains(name) !== on) el.classList.toggle(name, on);
   };
+  // 關掉演算法推薦（xNoAlgo，預設開；2026-12-05 使用者要的）：首頁的「為你推薦」藏起來、一律打開「追蹤中」，
+  // Explore 只留搜尋框，趨勢的新聞故事頁、Global Trending 換到 Explore。貼文底下的回覆照常（X 本來就是靠回覆）。
+  // html.xc-noalgo 一開始就加（預設開），讀到設定是關的再拿掉，「為你推薦」和 Explore 的內容才不會先閃一下
+  let noAlgo = true;
+  root.classList.add("xc-noalgo");
+  const isExplore = (p) => /^\/explore(\/|$)/.test(p);
+  if (isExplore(location.pathname)) root.classList.add("xc-explore");
+  function setNoAlgo(on) {
+    noAlgo = on;
+    setClass(root, "xc-noalgo", on);
+  }
 
   let dead = false; // 擴充功能重新載入後，舊分頁裡的這份腳本不能再用 chrome.*
   function store(obj) {
@@ -116,9 +128,10 @@
     for (const k of ["doomntXLocks", "doomntXNoLimits", "doomntXNewsFull", "doomntXLockedUntil"]) localStorage.removeItem(k);
   } catch {}
   try {
-    chrome.storage.local.get({ xFollowing: null, xPageSize: PAGE_SIZE, xFeedCache: null }, (r) => {
+    chrome.storage.local.get({ xFollowing: null, xPageSize: PAGE_SIZE, xFeedCache: null, xNoAlgo: true }, (r) => {
       if (chrome.runtime.lastError) return;
       pageSize = normPageSize(r.xPageSize);
+      setNoAlgo(r.xNoAlgo !== false);
       following = normFollowing(r.xFollowing);
       feedCache = r.xFeedCache && typeof r.xFeedCache === "object" ? r.xFeedCache : {};
       for (const v of views.values()) applyCache(v);
@@ -130,6 +143,11 @@
       if (area !== "local") return;
       if (changes.xPageSize) {
         pageSize = normPageSize(changes.xPageSize.newValue);
+        feedSig = "";
+        update();
+      }
+      if (changes.xNoAlgo) {
+        setNoAlgo(changes.xNoAlgo.newValue !== false);
         feedSig = "";
         update();
       }
@@ -538,7 +556,7 @@
       const tabs = [...list.querySelectorAll('[role="tab"]')];
       const i = tabs.findIndex((x) => x.getAttribute("aria-selected") === "true");
       if (i < 0) return null;
-      if (i === 0) return { key: "home|foryou", kind: "foryou" };
+      if (i === 0) return noAlgo ? null : { key: "home|foryou", kind: "foryou" }; // 關掉演算法推薦：update() 會切到「追蹤中」
       if (i === 1) return { key: "home|following", kind: "following" };
       if (homeTabKind(tabs[i]) === "curated") return { key: "home|" + (topicKey(tabs[i]) || "topic:?"), kind: "curated" };
       return { key: "home|tab" + i, kind: "homelist" };
@@ -1135,7 +1153,8 @@
   // ---------- 畫整個清單：一頁 pageSize 則，有幾則先顯示幾則，最後是分頁按鈕 ----------
   let pageSize = PAGE_SIZE;
   function normPageSize(v) {
-    return Math.min(PAGE_MAX, Math.max(PAGE_MIN, Math.round(+v) || PAGE_SIZE));
+    const n = Math.round(+v) || PAGE_SIZE;
+    return n > 20 ? PAGE_SIZES[1] : PAGE_SIZES[0];
   }
   let feedEl = null;
   let feedSig = "";
@@ -1202,9 +1221,53 @@
     next.type = "button";
     next.dataset.go = "1";
     next.disabled = !nextOk;
-    next.addEventListener("click", () => go(1));
+    // 下一頁要等 NEXT_WAIT_S 秒：按鈕倒數，數完才換頁；倒數中再按一次取消。清單重畫（X 的新資料到了）時倒數照舊
+    const waiting = () => nextWait && nextWait.key === v.key && nextWait.page === v.page;
+    const label = () => {
+      if (!waiting()) {
+        next.textContent = t("next");
+        next.removeAttribute("data-xc-wait");
+        next.title = "";
+        return;
+      }
+      next.textContent = t("xNextWait", { n: Math.max(1, Math.ceil((nextWait.until - Date.now()) / 1000)) });
+      next.setAttribute("data-xc-wait", "");
+      next.title = t("xNextCancel");
+    };
+    label();
+    next.addEventListener("click", () => {
+      if (waiting()) {
+        clearNextWait();
+        label();
+        return;
+      }
+      clearNextWait();
+      const w = { key: v.key, page: v.page, until: Date.now() + NEXT_WAIT_S * 1000 };
+      nextWait = w;
+      w.timer = setInterval(() => {
+        if (nextWait !== w) return;
+        // 換到別的地方或別頁了：取消
+        if (shownKey !== w.key || v.page !== w.page) {
+          clearNextWait();
+          return;
+        }
+        const btn = document.querySelector('#xc-pager [data-go="1"]');
+        if (Date.now() < w.until) {
+          if (btn) btn.textContent = t("xNextWait", { n: Math.max(1, Math.ceil((w.until - Date.now()) / 1000)) });
+          return;
+        }
+        clearNextWait();
+        go(1);
+      }, 200);
+      label();
+    });
     nav.append(prev, el("span", "", t("page", { n: v.page + 1 })), next);
     return nav;
+  }
+  let nextWait = null; // 倒數中的下一頁：{ key, page, until, timer }
+  function clearNextWait() {
+    if (nextWait) clearInterval(nextWait.timer);
+    nextWait = null;
   }
   let userScrolled = 0;
   // mousedown：拖捲軸、按「下一頁」等（之後的捲動是使用者要的，不要捲回去）
@@ -2162,9 +2225,12 @@
   function update() {
     if (dead) return;
     if (pvAnchor && !pvAnchor.isConnected) hidePreview(); // 小圖示被換掉了（換頁、重畫）：預覽一起關
+    if (leaveAlgoPage()) return;
     const home = isHome();
     const surf = (surface = home ? currentTab() : null);
     setClass(root, "xc-home", home);
+    setClass(root, "xc-explore", isExplore(pageUrl().pathname));
+    if (noAlgo && home && surf === "foryou") toFollowing();
     setClass(root, "xc-wide", isWide());
     widenColumn();
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
@@ -2204,6 +2270,24 @@
     applyLook();
   }
 
+  // ---------- 關掉演算法推薦（noAlgo） ----------
+  // 首頁停在「為你推薦」：按一下「追蹤中」（跟使用者自己按一樣：click 監聽會先把 X 的清單藏起來等）。X 會記住選的分頁，之後打開首頁就是「追蹤中」
+  function toFollowing() {
+    const list = tabList();
+    const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+    const f = tabs[1];
+    if (f && pendingTab !== f) f.click();
+  }
+  // 趨勢的新聞故事頁、Global Trending：換成 Explore（只剩搜尋框）。用 replaceState，按上一頁不會又回到這裡
+  function leaveAlgoPage() {
+    if (!noAlgo) return false;
+    const p = location.pathname;
+    if (!/^\/i\/trending\/\d+/.test(p) && !GLOBAL_RE.test(p)) return false;
+    history.replaceState({ key: Math.random().toString(36).slice(2, 8) }, "", "/explore");
+    window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+    return true;
+  }
+
   // X 的畫面一直在變：合併成每 150ms 最多檢查一次
   let pending = 0;
   function schedule() {
@@ -2229,6 +2313,7 @@
     waitSince = Date.now();
   }
   function urgent() {
+    if (leaveAlgoPage()) return false;
     const p = location.pathname + location.search;
     if (p !== moPath) {
       const samePath = moPath.split("?")[0] === location.pathname;

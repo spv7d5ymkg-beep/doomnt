@@ -89,10 +89,20 @@
       <div class="row static limits">
         <span class="text">
           <span class="title" data-i18n="xPageTitle">貼文清單每頁幾則</span>
-          <label class="limit"><span></span><input type="range" id="xPageSize" min="10" max="100" step="10"><output for="xPageSize"></output></label>
+          <span class="seg" id="xPageSize" role="radiogroup">
+            <label><input type="radio" name="xPageSize" value="10"><span>10</span></label>
+            <label><input type="radio" name="xPageSize" value="30"><span>30</span></label>
+          </span>
           <span class="desc" data-i18n="xPageDesc">首頁、個人頁、列表、搜尋和新聞的貼文只顯示文字，一頁一頁翻；圖片和影片換成作者旁邊的小圖示，點進貼文才看得到</span>
         </span>
       </div>
+      <label class="row">
+        <span class="text">
+          <span class="title" data-i18n="xNoAlgoTitle">關掉演算法推薦</span>
+          <span class="desc" data-i18n="xNoAlgoDesc">藏起首頁的「為你推薦」，一律打開「追蹤中」；Explore 只留搜尋，不顯示趨勢和新聞。貼文底下的回覆照常</span>
+        </span>
+        <input type="checkbox" id="xNoAlgo" role="switch">
+      </label>
       <label class="row">
         <span class="text">
           <span class="title" data-i18n="grayTitle">灰階模式</span>

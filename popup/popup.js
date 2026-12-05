@@ -19,6 +19,7 @@ for (const [id, key, def] of [
   ["grayFourchan", "grayFourchan", false],
   ["grayX", "grayX", false],
   ["xClassic", "xClassic", false],
+  ["xNoAlgo", "xNoAlgo", true],
 ]) {
   const el = document.getElementById(id);
   chrome.storage.local.get({ [key]: def }, (r) => {
@@ -180,16 +181,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
 doomntI18n.onChange(renderHealth);
 
 // ---------- X ----------
-// X 貼文清單每頁幾則（xPageSize，10～100，預設 20；x/content.js 跟著改）
+// X 貼文清單每頁幾則（xPageSize：10 或 30，預設 10；2.67 以前是 10～100 的滑桿，20 以下當 10、以上當 30。x/content.js 跟著改）
 {
-  const input = document.getElementById("xPageSize");
-  const out = input.nextElementSibling;
-  chrome.storage.local.get({ xPageSize: 20 }, (r) => {
-    input.value = r.xPageSize;
-    out.textContent = input.value;
+  const radios = document.querySelectorAll('input[name="xPageSize"]');
+  chrome.storage.local.get({ xPageSize: 10 }, (r) => {
+    const v = +r.xPageSize > 20 ? "30" : "10";
+    for (const el of radios) el.checked = el.value === v;
   });
-  input.addEventListener("input", () => (out.textContent = input.value));
-  input.addEventListener("change", () => chrome.storage.local.set({ xPageSize: +input.value }));
+  for (const el of radios) el.addEventListener("change", () => el.checked && chrome.storage.local.set({ xPageSize: +el.value }));
 }
 applyLang(doomntI18n.lang);
 doomntI18n.onChange(applyLang);
