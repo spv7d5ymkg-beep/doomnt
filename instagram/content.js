@@ -548,7 +548,7 @@
     grid.tabIndex = -1; // 讓空白鍵、方向鍵捲動格狀版面
     grid.innerHTML =
       '<div id="igc-grid-inner"><div id="igc-grid-head"></div><div id="igc-grid-tiles"></div>' +
-      '<nav id="igc-pager"><button type="button" data-go="-1"></button><span></span>' +
+      '<nav id="igc-pager"><button type="button" data-go="0"></button><button type="button" data-go="-1"></button><span></span>' +
       '<button type="button" data-go="1"></button></nav></div>';
     // 快取裡的圖片網址過期、載入失敗：清掉，讓 showGrid 到動態裡重新找這一篇的圖片
     grid.addEventListener(
@@ -585,7 +585,8 @@
           return;
         }
         doomntNextWait.cancel();
-        feedPage = Math.max(0, feedPage - 1);
+        // 第一頁（data-go="0"）馬上跳回去；上一頁往前一頁
+        feedPage = btn.dataset.go === "0" ? 0 : Math.max(0, feedPage - 1);
         grid.scrollTop = 0;
         renderGrid();
       }
@@ -775,8 +776,10 @@
     const msg = loadingPage ? t("loading") : !items.length ? t("noMorePosts") : null;
     renderTiles(grid.querySelector("#igc-grid-tiles"), items, midnight, msg);
 
-    const [prev, label, next] = grid.querySelector("#igc-pager").children;
+    const [first, prev, label, next] = grid.querySelector("#igc-pager").children;
     const lastPage = ended && posts.length <= start + PAGE_SIZE;
+    first.disabled = feedPage === 0;
+    setText(first, t("first"));
     prev.disabled = feedPage === 0;
     setText(prev, t("prev"));
     setText(label, t("page", { n: feedPage + 1 }));

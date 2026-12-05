@@ -294,7 +294,7 @@
       pager = document.createElement("nav");
       pager.id = "ytc-pager";
       pager.innerHTML =
-        '<button type="button" data-go="-1"></button><span></span><button type="button" data-go="1"></button>';
+        '<button type="button" data-go="0"></button><button type="button" data-go="-1"></button><span></span><button type="button" data-go="1"></button>';
       pager.addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-go]");
         if (!btn || btn.disabled) return;
@@ -310,7 +310,8 @@
           return;
         }
         doomntNextWait.cancel();
-        subsPage = Math.max(0, subsPage - 1);
+        // 第一頁（data-go="0"）馬上跳回去；上一頁往前一頁
+        subsPage = btn.dataset.go === "0" ? 0 : Math.max(0, subsPage - 1);
         paginateSubscriptions();
         window.scrollTo({ top: 0, behavior: "instant" });
       });
@@ -322,7 +323,9 @@
       if (el[k] !== v) el[k] = v;
     };
     setProp(pager, "hidden", !pageFull && !lastPage); // 這一頁還在載入時先不顯示
-    const [prev, label, next] = pager.children;
+    const [first, prev, label, next] = pager.children;
+    setProp(first, "disabled", subsPage === 0);
+    setText(first, t("first"));
     setProp(prev, "disabled", subsPage === 0);
     setText(prev, t("prev"));
     setText(label, t("page", { n: subsPage + 1 }));

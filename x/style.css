@@ -396,6 +396,11 @@ html.xc-classic .xc-post-text .xc-link {
   color: rgb(113, 118, 123);
   font-size: 14px;
 }
+/* 頁碼佔掉中間的空間：« 第一頁、← 上一頁靠左，下一頁 → 靠右 */
+#xc-pager > span {
+  flex: 1;
+  text-align: center;
+}
 #xc-pager button {
   min-height: 44px;
   padding: 8px 18px;

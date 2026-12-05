@@ -1236,6 +1236,15 @@
       update();
       window.scrollTo({ top: 0, behavior: "instant" });
     };
+    // 第一頁：馬上跳回去（不用等），在第 1 頁時不能按（2026-12-05 使用者要的）
+    const first = el("button", "", t("first"));
+    first.type = "button";
+    first.dataset.go = "0";
+    first.disabled = v.page === 0;
+    first.addEventListener("click", () => {
+      clearNextWait();
+      go(-v.page);
+    });
     const prev = el("button", "", t("prev"));
     prev.type = "button";
     prev.dataset.go = "-1";
@@ -1285,7 +1294,7 @@
       }, 200);
       label();
     });
-    nav.append(prev, el("span", "", t("page", { n: v.page + 1 })), next);
+    nav.append(first, prev, el("span", "", t("page", { n: v.page + 1 })), next);
     return nav;
   }
   let nextWait = null; // 倒數中的下一頁：{ key, page, until, timer }

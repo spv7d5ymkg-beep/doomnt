@@ -5,6 +5,7 @@
 var doomntI18n = (() => {
   const STRINGS = {
     zh: {
+      first: "« 第一頁",
       prev: "← 上一頁",
       next: "下一頁 →",
       nextWait: "下一頁 →（{n}）",
@@ -92,6 +93,7 @@ var doomntI18n = (() => {
       weekdays: "日一二三四五六",
     },
     en: {
+      first: "« First",
       prev: "← Previous",
       next: "Next →",
       nextWait: "Next → ({n})",
