@@ -1512,9 +1512,12 @@
   // 用位置和結構找，不靠文字，介面是哪種語言都一樣。標上 data-igc-postnav，由 style.css 藏起來
   function hidePostNav() {
     for (const b of document.querySelectorAll('[role="dialog"] button:not([aria-label]):not([data-igc-postnav])')) {
-      if (b.closest("article") || !b.querySelector("svg") || b.textContent.trim()) continue;
+      if (b.closest("article") || !b.querySelector("svg")) continue;
       const r = b.getBoundingClientRect();
       if (!r.width || r.width > 60) continue;
+      // 只看畫面上的文字：2026-12 起箭頭的 svg 裡多了 <title>Next</title>／<title>Go back</title>，textContent 不是空的，
+      // 用 textContent 判斷就認不出來、箭頭又露出來了。innerText 不含 svg 的 <title>（看得到的按鈕才算得準，上面已經排除寬度 0 的）
+      if (b.innerText.trim()) continue;
       const edge = r.right < 80 || r.left > window.innerWidth - 80;
       const middle = Math.abs(r.top + r.height / 2 - window.innerHeight / 2) < window.innerHeight * 0.2;
       if (edge && middle) b.setAttribute("data-igc-postnav", "");

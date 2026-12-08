@@ -95,3 +95,14 @@ Instagram 改版後可能失效；發現不一樣就更新這份文件。
 - 原因：快取（igGridCache2）只有一份，切換帳號後整頁重新載入，先把另一個帳號存的貼文放進來，新載入的再接上去。
 - 改成 igGridCache3 = { 帳號 ID: { at, posts } }，帳號 ID 讀 cookie 的 ds_user_id（不是 HttpOnly，2026-12-05 確認讀得到），最多存 5 個帳號。
   頁面開著時換了帳號（記憶體裡的是原本帳號的貼文）就不存。舊的 igGridCache2 丟掉，第一次打開會從頭載入。
+
+## 2026-12-08 全面檢查（使用者說 Instagram 改版了）
+
+- 都正常：首頁限時動態（換行排列、看過的變淡排後面，整頁載入約 4.5 秒，第一次沒快取時 10 秒以上）、點頭像只播那個人的（用看過的測）、
+  「貼文」格狀版面（切換 0.4 秒、滑過去有帳號／讚數／留言數、點了用浮動視窗開）、貼文頁下方「更多貼文」藏起來、探索頁只剩搜尋、
+  /reels/ 導回首頁、訊息按鈕藏起來、自我檢查（data-doomnt-health）全部通過。
+- 改版的地方：個人頁格子的連結變成 `/帳號/p/ID/`、`/帳號/reel/ID/`（以前是 `/p/ID/`）。POST_PAGE_RE、hideMorePosts 本來就認得帳號在前面的格式，不用改；
+  點下去對話框的網址還是 `/p/ID/`。
+- 壞掉的：從個人頁開貼文時左右的「上一篇／下一篇」箭頭。箭頭的 svg 裡多了 `<title>Next</title>`／`<title>Go back</title>`，按鈕的 textContent 不是空的，
+  hidePostNav 用「沒有文字」認箭頭就認不出來。改用 innerText（看得到的按鈕的 innerText 不含 svg 的 <title>，在「More options」按鈕上確認過）。
+  這個視窗 1025px 寬，Instagram 自己不顯示這兩個箭頭（外層 display: none），resize_window 調不了大小，所以寬視窗的實際效果沒量到。
