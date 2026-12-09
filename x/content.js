@@ -143,7 +143,7 @@
     for (const k of ["doomntXLocks", "doomntXNoLimits", "doomntXNewsFull", "doomntXLockedUntil"]) localStorage.removeItem(k);
   } catch {}
   try {
-    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true, xTrCache: null, xKnownLangs: null };
+    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true, xTrCache: null, xKnownLangs: null, xTrPause: 0 };
     chrome.storage.local.get(want, (r) => {
       if (chrome.runtime.lastError) return;
       pageSize = normPageSize(r.xPageSize);
@@ -151,6 +151,7 @@
       setClass(root, "xc-hide-drawers", r.xHideDrawers !== false);
       loadTr(r.xTrCache);
       setKnownLangs(r.xKnownLangs);
+      pauseTr(+r.xTrPause || 0, false);
       // 舊的不分帳號的資料：這個帳號還沒有自己的，就接手；沒登入（ACCOUNT 是空的）不接手
       const oldF = ACCOUNT && !r[KEY_FOLLOWING] ? r.xFollowing : null;
       const oldC = ACCOUNT && !r[KEY_CACHE] ? r.xFeedCache : null;
@@ -181,6 +182,7 @@
         feedSig = "";
         update();
       }
+      if (changes.xTrPause) pauseTr(+changes.xTrPause.newValue || 0, false);
       if (changes.xKnownLangs && setKnownLangs(changes.xKnownLangs.newValue)) {
         feedSig = "";
         tVersion++;
@@ -1030,7 +1032,21 @@
       return code;
     }
   }
-  const trOf = (p) => (wantTr(p) && (p.tr || trCache.get(p.id))) || null;
+  // X 自己附的譯文是 X 介面的語言；存著的譯文要跟這則現在要的語言一樣。
+  // 簡體 → 繁體在本機轉（x/s2t.js 的 doomntS2T；2026-12-09 使用者要的），不向 Grok 要
+  const s2tMemo = new WeakMap();
+  function trOf(p) {
+    const to = trTarget(p);
+    if (!to) return null;
+    if (to === "zh-TW" && typeof window.doomntS2T === "function") {
+      let c = s2tMemo.get(p);
+      if (!c) s2tMemo.set(p, (c = { text: window.doomntS2T(p.text), links: p.links || [], from: "zh-Hans", to }));
+      return c;
+    }
+    if (p.tr && to === trLang()) return p.tr;
+    const c = trCache.get(p.id);
+    return c && (c.to || trLang()) === to ? c : null;
+  }
   const trBoxes = new WeakMap(); // 內文的 div → { p, card }：譯文晚到時（requestTr）換掉
   function postText(p, into, card) {
     const tr = trOf(p);
@@ -1075,29 +1091,47 @@
   const TR_PARALLEL = 2;
   const TR_FAIL_MAX = 3;
   const trLang = () => (/^[A-Za-z]{2,3}(-[A-Za-z]{2,4})?$/.test(document.documentElement.lang) ? document.documentElement.lang : "en");
-  const trCache = new Map(); // 貼文 ID → { text, links, from }（目前的 X 介面語言）
+  const trCache = new Map(); // 貼文 ID → { text, links, from, to }
   const trQueue = [];
   const trWaiting = new Set();
   let trBusy = 0;
   let trFails = 0;
-  // 要翻的：語言不在 Doomn't 設定的「看得懂的語言」（xKnownLangs）裡的貼文，譯成 X 介面的語言（trLang）。
+  // 要翻的：語言不在 Doomn't 設定的「看得懂的語言」（xKnownLangs）裡的貼文。
   // X 設定裡的語言（App and post languages）勾了也不影響 is_translatable（2026-12-09 使用者試過），所以 Doomn't 自己設。
-  // und（判斷不出）、zxx（沒有文字）、q**（只有網址、提及等）不翻。X 會把一些中文短句判成日文：沒有假名的「日文」當中文
+  // und（判斷不出）、zxx（沒有文字）、q**（只有網址、提及等）不翻。X 會把一些中文短句判成日文：沒有假名的「日文」當中文。
+  // 中文分繁體（zh-Hant）、簡體（zh-Hans）：X 都標 zh，看字分（zhScript）。看得懂另一種中文的，譯成那一種（Grok 的 dst_lang 用
+  // zh-TW／zh-CN，2026-12-09 試過 zh-TW 是台灣用語的繁體）；其他的譯成 X 介面的語言（trLang）
   const NO_TR_LANG = /^(und|zxx|q[a-z]{2}|art)$/;
   const langBase = (l) => String(l || "").toLowerCase().split("-")[0];
-  const defaultKnown = () => [...new Set([langBase(navigator.language) || "en", "en"])];
+  const zhOf = (l) => (/^zh-(cn|sg|hans)/i.test(l) ? "zh-Hans" : "zh-Hant");
+  const defaultKnown = () => {
+    const l = navigator.language || "en";
+    return [...new Set([langBase(l) === "zh" ? zhOf(l) : langBase(l), "en"])];
+  };
   let knownLangs = new Set(defaultKnown());
+  // 只有一種寫法才有的常用字（約 480 對；著／着、范／範這種兩邊都會用的不算）：簡體字比繁體字多就是簡體
+  const ZH_HANS = /[们这说为国会时来对发经过还没让话见门东车长马问关题间认实现学点开个么后里几头电体听写边钱亿给样从将进总应该产业党军龙气华动无义乐书买卖习块语读错脸帮钟鸡鱼鸟爱亲觉视记谁难带网络热节报纸际级组织结终绝线练红绿蓝黄园图团围圆场坏声处备复夺奋妇妈孙宝宽寻导层岁岛币师广庄庆库废异张弹强归当录彻忆怀态恶恋悬惊惯戏战户扑执扩扫扬护担拥挤换据摆摇携敌数斗断旧显晒术机杀杂权条杨极构枪柜标树桥梦检楼欢残毁毕汇汉汤沟沪泪泽洁浅测济浑浓涛润涨渐温湾湿满滚灭灯灵炉炼烟烦烧爷牵犹狮独猎献环玛琐疗疯痒盖监盘众矿码砖础确碍离种积称稳穷竞笔筑简签类粮紧纠约纪纯纲纳纵纷细绍绑绕绘统继绩续维绵综缓编缘缩罚罗职联肃胜脑脏腾舰艺芦苏荣药获莱营萝虑虚虫虽蚁蛮补袭观规览触计订讨训议讯讲许论设访证评识诉诊词译试诗诚诞询详误请诸课调谈谊谋谎谜谢谨贝负贡财责败货质购贯贴贵费贸资赋赌赏赔赚赛赞赢赶趋跃践踪轮软转轰轻载较辅辆辈辉输辞辩达迁运远违连迟选逊递逻遗邓邮邻郑释针钓钢钥铁铃铜银铺链销锁锅锦锋键镇镜闪闭闲闹闻阅阔队阳阴阵阶陆陈险随隐雾须顶项顺顾顿预领频颗颜额风飞饭饮饰饱饿馆驱驶驾验骂骑骗鲁鲜鸭鸿麦齐齿龟]/g;
+  const ZH_HANT = /[們這說為國會時來對發經過還沒讓話見門東車長馬問關題間認實現學點開個麼後裡幾頭電體聽寫邊錢億給樣從將進總應該產業黨軍龍氣華動無義樂書買賣習塊語讀錯臉幫鐘雞魚鳥愛親覺視記誰難帶網絡熱節報紙際級組織結終絕線練紅綠藍黃園圖團圍圓場壞聲處備復奪奮婦媽孫寶寬尋導層歲島幣師廣莊慶庫廢異張彈強歸當錄徹憶懷態惡戀懸驚慣戲戰戶撲執擴掃揚護擔擁擠換據擺搖攜敵數鬥斷舊顯曬術機殺雜權條楊極構槍櫃標樹橋夢檢樓歡殘毀畢匯漢湯溝滬淚澤潔淺測濟渾濃濤潤漲漸溫灣濕滿滾滅燈靈爐煉煙煩燒爺牽猶獅獨獵獻環瑪瑣療瘋癢蓋監盤眾礦碼磚礎確礙離種積稱穩窮競筆築簡簽類糧緊糾約紀純綱納縱紛細紹綁繞繪統繼績續維綿綜緩編緣縮罰羅職聯肅勝腦髒騰艦藝蘆蘇榮藥獲萊營蘿慮虛蟲雖蟻蠻補襲觀規覽觸計訂討訓議訊講許論設訪證評識訴診詞譯試詩誠誕詢詳誤請諸課調談誼謀謊謎謝謹貝負貢財責敗貨質購貫貼貴費貿資賦賭賞賠賺賽贊贏趕趨躍踐蹤輪軟轉轟輕載較輔輛輩輝輸辭辯達遷運遠違連遲選遜遞邏遺鄧郵鄰鄭釋針釣鋼鑰鐵鈴銅銀鋪鏈銷鎖鍋錦鋒鍵鎮鏡閃閉閒鬧聞閱闊隊陽陰陣階陸陳險隨隱霧須頂項順顧頓預領頻顆顏額風飛飯飲飾飽餓館驅駛駕驗罵騎騙魯鮮鴨鴻麥齊齒龜]/g;
+  const zhScript = (text) => ((text.match(ZH_HANS) || []).length > (text.match(ZH_HANT) || []).length ? "zh-Hans" : "zh-Hant");
   function postLang(p) {
     const l = langBase(p.lang);
-    return l === "ja" && !/[\u3040-\u30ff]/.test(p.text) ? "zh" : l;
+    if (l === "zh" || (l === "ja" && !/[\u3040-\u30ff]/.test(p.text))) return zhScript(p.text);
+    return l;
   }
-  const wantTr = (p) => {
-    if (!p.id || !p.text) return false;
+  // 這則要譯成什麼（X 的 dst_lang）；不用翻是 null
+  function trTarget(p) {
+    if (!p.id || !p.text) return null;
     const l = postLang(p);
-    return !!l && !NO_TR_LANG.test(l) && !knownLangs.has(l) && l !== langBase(trLang());
-  };
+    if (!l || NO_TR_LANG.test(l) || knownLangs.has(l)) return null;
+    if (l === "zh-Hans" && knownLangs.has("zh-Hant")) return "zh-TW";
+    if (l === "zh-Hant" && knownLangs.has("zh-Hans")) return "zh-CN";
+    const ui = trLang();
+    return langBase(l) === langBase(ui) ? null : ui;
+  }
+  const wantTr = (p) => !!trTarget(p);
   function setKnownLangs(v) {
-    const list = Array.isArray(v) ? v.filter((x) => typeof x === "string") : defaultKnown();
+    // 2.78 的 zh（不分繁簡）當繁體
+    const list = Array.isArray(v) ? v.filter((x) => typeof x === "string").map((x) => (x === "zh" ? "zh-Hant" : x)) : defaultKnown();
     const next = new Set(list);
     if ([...next].sort().join() === [...knownLangs].sort().join()) return false;
     knownLangs = next;
@@ -1112,12 +1146,34 @@
     }
     return true;
   }
+  // 用量上限：每 15 分鐘 100 次（2026-12-09 量，x-rate-limit-*）。429 或用完了就停到 X 說的 reset（存在 xTrPause，其他分頁、重新整理後也照著等），
+  // 沒翻到的留在佇列，時間到了接著翻；429 不算失敗
+  const TR_PAUSE_FALLBACK_MS = 15 * 60 * 1000;
+  let trPauseUntil = 0;
+  let trPauseTimer = 0;
+  function pauseTr(until, save) {
+    if (!(until > Date.now())) return;
+    trPauseUntil = Math.max(trPauseUntil, until);
+    if (save) store({ xTrPause: trPauseUntil });
+    clearTimeout(trPauseTimer);
+    trPauseTimer = setTimeout(pumpTr, trPauseUntil - Date.now() + 1000);
+  }
   function pumpTr() {
-    while (trBusy < TR_PARALLEL && trQueue.length && trFails < TR_FAIL_MAX) {
+    if (Date.now() < trPauseUntil) return;
+    while (trBusy < TR_PARALLEL && trQueue.length && trFails < TR_FAIL_MAX && Date.now() >= trPauseUntil) {
       const p = trQueue.shift();
       trBusy++;
-      bridgeTranslate(p.id, trLang()).then((d) => {
+      const to = trTarget(p) || trLang();
+      bridgeTranslate(p.id, to).then((d) => {
         trBusy--;
+        const rl = d && d.rl;
+        const resetAt = rl && rl.reset ? rl.reset * 1000 : Date.now() + TR_PAUSE_FALLBACK_MS;
+        if (d && d.status === 429) {
+          trQueue.unshift(p); // 還在等（trWaiting 不拿掉），時間到了再翻
+          pauseTr(resetAt, true);
+          return;
+        }
+        if (rl && rl.remaining === 0) pauseTr(resetAt, true);
         trWaiting.delete(p.id);
         // 第一次翻的貼文是一行一段串流回來（每段接在前一段後面，2026-12-09 量），翻過的一次一整段
         const parts = d && d.status === 200 && Array.isArray(d.json) ? d.json.map((x) => x && x.result && x.result.text).filter((x) => typeof x === "string") : [];
@@ -1128,7 +1184,7 @@
           trFails = 0;
           for (const [u, shown] of p.tco || []) text = text.split(u).join(shown);
           text = text.replace(/(\s*https:\/\/t\.co\/\w+)+\s*$/, "").trim();
-          if (text) gotTr(p.id, { text, links: p.links || [], from: p.lang || "" });
+          if (text) gotTr(p.id, { text, links: p.links || [], from: postLang(p), to });
         }
         pumpTr();
       });

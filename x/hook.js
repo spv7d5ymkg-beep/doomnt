@@ -166,7 +166,7 @@
   // 登入標頭用 X 自己最近一個請求的（authHeaders），回傳 { dx: "translated" }
   const TRANSLATE_URL = "https://api.x.com/2/grok/translation.json";
   function translate(id, postId, lang) {
-    const reply = (status, json) => window.postMessage({ dx: "translated", id, status, json }, location.origin);
+    const reply = (status, json, rl) => window.postMessage({ dx: "translated", id, status, json, rl: rl || null }, location.origin);
     if (!authHeaders) return reply(0, null);
     try {
       const x = new XMLHttpRequest();
@@ -183,7 +183,12 @@
             if (line.trim()) json.push(JSON.parse(line));
           } catch {}
         }
-        reply(x.status, json);
+        // 用量上限（x-rate-limit-*；reset 是秒數的時間戳記）：429 的時候 x/content.js 停到 reset
+        const num = (h) => {
+          const v = parseInt(x.getResponseHeader(h), 10);
+          return Number.isFinite(v) ? v : null;
+        };
+        reply(x.status, json, { limit: num("x-rate-limit-limit"), remaining: num("x-rate-limit-remaining"), reset: num("x-rate-limit-reset") });
       };
       x.onerror = () => reply(0, null);
       origSend.call(x, JSON.stringify({ content_type: "POST", id: postId, dst_lang: lang }));

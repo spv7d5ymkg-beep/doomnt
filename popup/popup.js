@@ -171,18 +171,20 @@ chrome.storage.onChanged.addListener((changes, area) => {
 doomntI18n.onChange(renderHealth);
 
 // ---------- X ----------
-// X 看得懂的語言（xKnownLangs：X 的語言代碼陣列；還沒選過就是瀏覽器語言加英文）：其他語言的貼文用 Grok 翻譯（x/content.js 的 wantTr）
+// X 看得懂的語言（xKnownLangs：X 的語言代碼陣列，中文是 zh-Hant／zh-Hans；還沒選過就是瀏覽器語言加英文）：其他語言的貼文用 Grok 翻譯（x/content.js 的 wantTr）
 {
   const LANGS = [
-    ["zh", "中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["es", "Español"], ["fr", "Français"],
+    ["zh-Hant", "繁體中文"], ["zh-Hans", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["es", "Español"], ["fr", "Français"],
     ["de", "Deutsch"], ["pt", "Português"], ["it", "Italiano"], ["ru", "Русский"], ["uk", "Українська"], ["ar", "العربية"],
     ["th", "ไทย"], ["vi", "Tiếng Việt"], ["id", "Indonesia"], ["tr", "Türkçe"], ["hi", "हिन्दी"],
   ];
   const box = document.getElementById("xKnownLangs");
-  const base = (navigator.language || "en").toLowerCase().split("-")[0];
-  const def = [...new Set([base, "en"])];
+  // 中文分繁體、簡體（x/content.js 的 zhOf、defaultKnown 一樣）；2.78 存的 zh（不分繁簡）當繁體
+  const nav = navigator.language || "en";
+  const base = nav.toLowerCase().split("-")[0];
+  const def = [...new Set([base === "zh" ? (/^zh-(cn|sg|hans)/i.test(nav) ? "zh-Hans" : "zh-Hant") : base, "en"])];
   chrome.storage.local.get({ xKnownLangs: null }, (r) => {
-    const known = new Set(Array.isArray(r.xKnownLangs) ? r.xKnownLangs : def);
+    const known = new Set(Array.isArray(r.xKnownLangs) ? r.xKnownLangs.map((x) => (x === "zh" ? "zh-Hant" : x)) : def);
     for (const [code, name] of LANGS) {
       const label = document.createElement("label");
       const input = document.createElement("input");

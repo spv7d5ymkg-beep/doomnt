@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "2.78.0",
+  "version": "2.80.0",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "permissions": [
@@ -85,6 +85,7 @@
       "js": [
         "common/gray.js",
         "common/i18n.js",
+        "x/s2t.js",
         "x/content.js",
         "common/usage.js",
         "common/health.js"
