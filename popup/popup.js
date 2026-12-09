@@ -10,6 +10,7 @@ for (const [id, key, def] of [
   ["grayX", "grayX", false],
   ["xClassic", "xClassic", false],
   ["xNoAlgo", "xNoAlgo", true],
+  ["xHideDrawers", "xHideDrawers", true],
 ]) {
   const el = document.getElementById(id);
   chrome.storage.local.get({ [key]: def }, (r) => {

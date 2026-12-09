@@ -414,3 +414,9 @@
 - Instagram 同時登入兩個帳號時格狀版面會混在一起（2.74.2 修了），X 也一樣只存一份：xFollowing（「追蹤中」看過的貼文、上次看到這裡）和 xFeedCache（每個地方的第 1 頁）。
 - 改成 `xFollowing:帳號`、`xFeedCache:帳號`，帳號 ID 讀 cookie 的 twid（`u%3D` 後面的數字，不是 HttpOnly，2026-12-05 確認讀得到）。帳號在頁面開始時決定（X 切換帳號會整頁重新載入），之後 cookie 換了就不存。
 - 舊的不分帳號的資料：第一個打開的帳號接手，然後刪掉。
+
+## 藏起右下角的 Grok、Chat 浮動按鈕（2.75，2026-12-09）
+
+- 使用者要的：一個開關（xHideDrawers），預設開。左側選單的 Grok、Chat 照常。
+- X 的結構：`[data-testid="GrokDrawer"]`（裡面 `button[data-testid="GrokDrawerHeader"]`）、`[data-testid="chat-drawer-root"]`（裡面 `button[data-testid="chat-drawer-main"]`），
+  兩個都在一個 fixed、高度 0 的外層裡。整個 drawer 用 display: none 藏起來。html.xc-hide-drawers 一開始就加（預設開），讀到設定是關的再拿掉。

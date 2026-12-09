@@ -50,6 +50,10 @@
     setClass(root, "xc-noalgo", on);
   }
 
+  // 藏起右下角的 Grok、Chat 浮動按鈕（xHideDrawers，預設開；2026-12-09 使用者要的）。左側選單的 Grok、Chat 照常。
+  // 一開始就加 class（預設開），讀到設定是關的再拿掉，按鈕才不會先閃一下
+  root.classList.add("xc-hide-drawers");
+
   let dead = false; // 擴充功能重新載入後，舊分頁裡的這份腳本不能再用 chrome.*
   function store(obj) {
     if (dead) return;
@@ -139,11 +143,12 @@
     for (const k of ["doomntXLocks", "doomntXNoLimits", "doomntXNewsFull", "doomntXLockedUntil"]) localStorage.removeItem(k);
   } catch {}
   try {
-    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true };
+    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true };
     chrome.storage.local.get(want, (r) => {
       if (chrome.runtime.lastError) return;
       pageSize = normPageSize(r.xPageSize);
       setNoAlgo(r.xNoAlgo !== false);
+      setClass(root, "xc-hide-drawers", r.xHideDrawers !== false);
       // 舊的不分帳號的資料：這個帳號還沒有自己的，就接手；沒登入（ACCOUNT 是空的）不接手
       const oldF = ACCOUNT && !r[KEY_FOLLOWING] ? r.xFollowing : null;
       const oldC = ACCOUNT && !r[KEY_CACHE] ? r.xFeedCache : null;
@@ -174,6 +179,7 @@
         feedSig = "";
         update();
       }
+      if (changes.xHideDrawers) setClass(root, "xc-hide-drawers", changes.xHideDrawers.newValue !== false);
       if (changes[KEY_FOLLOWING] && !followingDirty) following = normFollowing(changes[KEY_FOLLOWING].newValue);
     });
   } catch {

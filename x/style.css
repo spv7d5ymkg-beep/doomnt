@@ -679,3 +679,10 @@ html.xc-noalgo.xc-explore [data-testid="primaryColumn"] > div > div:not(:first-c
 html.xc-noalgo.xc-explore [data-testid="primaryColumn"] > div > div:first-child nav {
   display: none !important;
 }
+
+/* 右下角的 Grok、Chat 浮動按鈕（content.js 的 xHideDrawers，html.xc-hide-drawers）。
+   X 的結構（2026-12-09 量）：[data-testid="GrokDrawer"] > button[data-testid="GrokDrawerHeader"]、[data-testid="chat-drawer-root"] > button[data-testid="chat-drawer-main"] */
+html.xc-hide-drawers [data-testid="GrokDrawer"],
+html.xc-hide-drawers [data-testid="chat-drawer-root"] {
+  display: none !important;
+}
