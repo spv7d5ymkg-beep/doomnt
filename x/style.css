@@ -325,6 +325,21 @@ html.xc-classic .xc-post-text .xc-link {
   -webkit-line-clamp: var(--xc-keep, 6);
   overflow: hidden;
 }
+/* 譯文底下的「由日文翻譯 · 顯示原文」（content.js 的 postText）：小字、灰色，滑過去才有底線 */
+.xc-post-tr {
+  display: block;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(113, 118, 123);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.xc-post-tr:hover {
+  text-decoration: underline;
+}
 .xc-post-more {
   display: block;
   margin: 6px 0 0 -8px;

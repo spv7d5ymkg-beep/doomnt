@@ -486,6 +486,22 @@
     // 最後面剩下的 t.co 短網址（影片、引用的貼文的連結）沒有意義，拿掉
     return unescape(text).replace(/(\s*https:\/\/t\.co\/\w+)+\s*$/, "").trim();
   }
+  // X 用 Grok 翻好的譯文：X 自己附在貼文資料裡（grok_translated_post_with_availability，is_available 才有 data.translation）。
+  // 只有一部分貼文有（2026-12-09 量：首頁 164 則裡 10 則，日文、西班牙文）；沒附的不另外去要（要打 X 的翻譯 API）。卡片預設顯示譯文
+  function translationOf(r) {
+    const g = r.grok_translated_post_with_availability;
+    const d = g && g.is_available && g.data;
+    if (!d || typeof d.translation !== "string") return null;
+    const urls = (d.entities && d.entities.urls) || [];
+    let text = d.translation;
+    for (const u of urls) if (u.url && u.display_url) text = text.split(u.url).join(u.display_url);
+    text = text.replace(/(\s*https:\/\/t\.co\/\w+)+\s*$/, "").trim();
+    if (!text) return null;
+    const links = urls
+      .filter((u) => u.display_url && /^https?:\/\//.test(u.expanded_url || ""))
+      .map((u) => [u.display_url, u.expanded_url]);
+    return { text, links: links.concat(linksOf(r)), from: typeof d.source_language === "string" ? d.source_language : "" };
+  }
   function tweetToPost(r, social, depth) {
     if (!r) return null;
     if (r.tweet && !r.legacy) r = r.tweet; // TweetWithVisibilityResults
@@ -512,6 +528,7 @@
       social: (social && social.text) || "",
       text: textOf(r),
       links: linksOf(r),
+      tr: translationOf(r),
       photos: m.photos,
       video: m.video || !!c.video,
       link: !!c.link,
@@ -526,8 +543,10 @@
             handle: quote.handle,
             avatar: quote.avatar,
             profile: quote.profile,
+            id: quote.id,
             text: quote.text,
             links: quote.links,
+            tr: quote.tr,
             photos: quote.photos,
             video: quote.video,
             link: quote.link,
@@ -972,6 +991,36 @@
     }
     return box;
   }
+  // 內文：有譯文的預設顯示譯文，底下一行「由日文翻譯 · 顯示原文」可以切換（切過的貼文 ID 記在 showOriginal，重畫時照樣）
+  const showOriginal = new Set();
+  function langName(code) {
+    try {
+      return new Intl.DisplayNames([doomntI18n.lang === "en" ? "en" : "zh-TW"], { type: "language" }).of(code) || code;
+    } catch {
+      return code;
+    }
+  }
+  function postText(p, into, card) {
+    const orig = !p.tr || showOriginal.has(p.id);
+    into.appendChild(orig ? richText(p.text, p.links) : richText(p.tr.text, p.tr.links));
+    if (!p.tr) return;
+    const sw = el("button", "xc-post-tr");
+    sw.type = "button";
+    sw.textContent = orig ? t("xShowTranslation") : t("xTranslated", { lang: langName(p.tr.from) }) + " · " + t("xShowOriginal");
+    sw.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (showOriginal.has(p.id)) showOriginal.delete(p.id);
+      else showOriginal.add(p.id);
+      const box = sw.previousElementSibling;
+      const tmp = document.createDocumentFragment();
+      postText(p, tmp, card);
+      box.replaceWith(tmp.firstChild);
+      sw.replaceWith(tmp.firstChild);
+      clampCard(card);
+    });
+    into.appendChild(sw);
+  }
   function postCard(p) {
     const a = el("a", "xc-post");
     a.href = postHref(p);
@@ -983,11 +1032,11 @@
     });
     if (p.social) a.appendChild(el("div", "xc-post-social", p.social));
     a.appendChild(headLine(p));
-    if (p.text) a.appendChild(richText(p.text, p.links));
+    if (p.text) postText(p, a, a);
     if (p.quote) {
       const q = el("div", "xc-post-quote");
       q.appendChild(headLine(p.quote));
-      if (p.quote.text) q.appendChild(richText(p.quote.text, p.quote.links));
+      if (p.quote.text) postText(p.quote, q, a);
       a.appendChild(q);
     }
     const more = el("button", "xc-post-more");

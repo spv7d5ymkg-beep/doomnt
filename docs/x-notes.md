@@ -420,3 +420,12 @@
 - 使用者要的：一個開關（xHideDrawers），預設開。左側選單的 Grok、Chat 照常。
 - X 的結構：`[data-testid="GrokDrawer"]`（裡面 `button[data-testid="GrokDrawerHeader"]`）、`[data-testid="chat-drawer-root"]`（裡面 `button[data-testid="chat-drawer-main"]`），
   兩個都在一個 fixed、高度 0 的外層裡。整個 drawer 用 display: none 藏起來。html.xc-hide-drawers 一開始就加（預設開），讀到設定是關的再拿掉。
+
+## 譯文（2.76，2026-12-09）
+
+- X 用 Grok 翻好的譯文附在貼文資料裡：`tweet_results.result.grok_translated_post_with_availability`。
+  `is_available: true` 時有 `data.translation`、`data.entities.urls`（跟 legacy 一樣是 t.co）、`data.source_language`、`destination_language`（跟著 X 的介面語言）。
+  另外有 `is_translatable`：可以翻但沒附譯文的（大多數中文貼文），X 原本的畫面要按「翻譯貼文」才去要，那要打 X 的翻譯 API，Doomn't 不做。
+- 2026-12-09 量：首頁 164 則裡 10 則有附（日文、西班牙文）。同一則貼文過一陣子才會有譯文。
+- 卡片預設顯示譯文，底下一行「由日文翻譯 · 顯示原文」可以切換（content.js 的 postText，切過的記在 showOriginal）。引用的貼文也一樣。
+- Chrome 內建的 Translator API 在 X 的網頁裡沒有（Chrome 158，`'Translator' in self` 是 false）。
