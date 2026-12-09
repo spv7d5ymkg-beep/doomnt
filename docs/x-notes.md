@@ -437,6 +437,8 @@
 - 使用者 2026-12-09 同意試不帶 x-client-transaction-id 的請求：X 接受（200）。登入標頭用 X 自己最近一個 /i/api/ 請求帶的（hook.js 的 authHeaders）。
 - 回應是一行一個 JSON：`{"result":{"content_type":"POST","text":"…","entities":{}}}`。第一次翻的貼文是串流，一個詞一行（每段接在前一段後面）；
   翻過的一次一整行。沒有 source_language，用貼文的 legacy.lang。譯文裡的 t.co 照原文的 entities 換回畫面上的網址。
-- 要翻的：is_translatable，或 legacy.lang 跟介面語言不同（und、zxx、q** 除外）。X 會把一些中文短句判成日文、is_translatable: false，照樣翻得出來。
+- 要翻的：只看 X 的 is_translatable（2.77.1；2.77.0 還會翻語言跟介面不同的）。使用者要照 X 設定裡選的語言（設定 → 語言 → App and post languages，
+  可以勾好幾個）：勾了的語言的貼文不翻，其他的翻成 X 介面的語言。X 把這個設定存在伺服器（流程 uls_content_and_app_language_selector），
+  網頁的 localStorage、cookie 裡沒有，所以 Doomn't 不自己讀，交給 X 算的 is_translatable。2026-12-09 使用者的設定只勾了 British English。
 - 只翻畫出來的卡片，一次 2 個；存 chrome.storage.local 的 xTrCache（{ v, lang, items }，最多 400 則，介面語言換了就不用）。
   連續 3 次不是 200 就這次不再要。貼文頁最上面那則是 X 自己畫的，照 X 原本的「翻譯貼文」按鈕。

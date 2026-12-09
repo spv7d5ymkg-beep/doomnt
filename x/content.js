@@ -1024,7 +1024,7 @@
       return code;
     }
   }
-  const trOf = (p) => p.tr || (p.id && trCache.get(p.id)) || null;
+  const trOf = (p) => p.tr || (wantTr(p) && trCache.get(p.id)) || null;
   const trBoxes = new WeakMap(); // 內文的 div → { p, card }：譯文晚到時（requestTr）換掉
   function postText(p, into, card) {
     const tr = trOf(p);
@@ -1074,11 +1074,9 @@
   const trWaiting = new Set();
   let trBusy = 0;
   let trFails = 0;
-  // 要翻的：X 說可以翻的（is_translatable），或語言跟 X 介面不一樣的（X 會把一些中文短句當成日文、標成不能翻，照樣翻得出來）。
-  // und（判斷不出）、qme（只有網址、提及）、zxx（沒有文字）等不翻
-  const NO_TR_LANG = /^(und|zxx|q[a-z]{2}|art)$/;
-  const langBase = (l) => String(l || "").toLowerCase().split("-")[0];
-  const wantTr = (p) => !!p.id && !!p.text && (p.canTr || (!!p.lang && !NO_TR_LANG.test(p.lang) && langBase(p.lang) !== langBase(trLang())));
+  // 要翻的：X 說可以翻的（is_translatable）。X 照使用者在 X 設定裡選的語言（設定 → 語言 → App and post languages）判斷，
+  // 選了的語言的貼文就不能翻（2026-12-09 使用者要的：照 X 的設定）。譯成 X 介面的語言（trLang）
+  const wantTr = (p) => !!p.id && !!p.text && p.canTr;
   function requestTr(p) {
     if (trFails >= TR_FAIL_MAX || !p.text) return false;
     if (!trWaiting.has(p.id)) {
