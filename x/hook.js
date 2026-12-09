@@ -59,8 +59,16 @@
     if (this.__dx) this.__dx.h[k] = v;
     return origSetHeader.apply(this, arguments);
   };
+  // 最近一個 X 自己的 API 請求帶的登入標頭（翻譯用；不含 x-client-transaction-id）
+  const AUTH_HEADERS = /^(authorization|x-csrf-token|x-twitter-auth-type|x-twitter-active-user|x-twitter-client-language)$/i;
+  let authHeaders = null;
   P.send = function (body) {
     const d = this.__dx;
+    if (d && !this.__dxOwn && /\/i\/api\//.test(d.u)) {
+      const h = {};
+      for (const [k, v] of Object.entries(d.h)) if (AUTH_HEADERS.test(k)) h[k] = v;
+      if (h.authorization || h.Authorization) authHeaders = h;
+    }
     const op = d && !this.__dxOwn ? opOf(d.u) : null;
     if (op && TIMELINE_OP.test(op)) {
       const vars = varsOf(d.u, body);
@@ -154,6 +162,36 @@
     }
   }
 
+  // Grok 翻譯（X 的「翻譯貼文」按鈕用的同一個 API）：2026-12-09 使用者同意試不帶 x-client-transaction-id 的請求。
+  // 登入標頭用 X 自己最近一個請求的（authHeaders），回傳 { dx: "translated" }
+  const TRANSLATE_URL = "https://api.x.com/2/grok/translation.json";
+  function translate(id, postId, lang) {
+    const reply = (status, json) => window.postMessage({ dx: "translated", id, status, json }, location.origin);
+    if (!authHeaders) return reply(0, null);
+    try {
+      const x = new XMLHttpRequest();
+      x.__dxOwn = true;
+      origOpen.call(x, "POST", TRANSLATE_URL);
+      for (const [k, v] of Object.entries(authHeaders)) origSetHeader.call(x, k, v);
+      origSetHeader.call(x, "content-type", "application/json");
+      x.withCredentials = true;
+      x.onload = () => {
+        // 回應可能是一個 JSON，也可能是一行一個 JSON 的串流：一律回傳陣列
+        const json = [];
+        for (const line of String(x.responseText || "").split("\n")) {
+          try {
+            if (line.trim()) json.push(JSON.parse(line));
+          } catch {}
+        }
+        reply(x.status, json);
+      };
+      x.onerror = () => reply(0, null);
+      origSend.call(x, JSON.stringify({ content_type: "POST", id: postId, dst_lang: lang }));
+    } catch {
+      reply(0, null);
+    }
+  }
+
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || typeof e.data !== "object") return;
     const d = e.data;
@@ -164,6 +202,7 @@
       blockOn = !!d.on;
       if (!blockOn) releaseAll();
     } else if (d.dx === "release" && typeof d.cursor === "string") release(d.cursor);
+    else if (d.dx === "translate" && typeof d.post === "string" && /^\d+$/.test(d.post) && typeof d.lang === "string" && /^[A-Za-z-]{2,10}$/.test(d.lang)) translate(d.id, d.post, d.lang);
     else if (d.dx === "fetch" && d.req && typeof d.req.u === "string") {
       // 只代發 X 自己網站的 GraphQL 請求
       let u;

@@ -46,7 +46,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram. It hid
 - On a post's page, the recommended posts under the replies (Discover more) are hidden
 - The right column (search box, trends, who to follow, Premium, footer links) is gone and the post column widens to fill the space (not on Messages; search and trends are in Explore on the left)
 - Legacy Twitter theme switch (off by default): brings back the old Dim night mode (navy background, Twitter blue, blue Tweet button), a bluebird in the top-left corner and on the tab (a little bird drawn for Doomn't, not Twitter's trademark), Twemoji for emoji (the font ships with the extension, nothing is loaded from other sites), and the Helvetica font
-- Posts that X has already translated with Grok show the translation, with a switch back to the original (posts X hasn't translated stay as they are)
+- Posts not in X's interface language are translated with Grok automatically (the same service as X's Translate post button), with a switch back to the original
 - The floating Grok and Chat buttons at the bottom right are hidden by default (the left sidebar's stay); turn this off from the Doomn't icon in the toolbar
 
 ## Usage stats

@@ -143,12 +143,13 @@
     for (const k of ["doomntXLocks", "doomntXNoLimits", "doomntXNewsFull", "doomntXLockedUntil"]) localStorage.removeItem(k);
   } catch {}
   try {
-    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true };
+    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true, xTrCache: null };
     chrome.storage.local.get(want, (r) => {
       if (chrome.runtime.lastError) return;
       pageSize = normPageSize(r.xPageSize);
       setNoAlgo(r.xNoAlgo !== false);
       setClass(root, "xc-hide-drawers", r.xHideDrawers !== false);
+      loadTr(r.xTrCache);
       // 舊的不分帳號的資料：這個帳號還沒有自己的，就接手；沒登入（ACCOUNT 是空的）不接手
       const oldF = ACCOUNT && !r[KEY_FOLLOWING] ? r.xFollowing : null;
       const oldC = ACCOUNT && !r[KEY_CACHE] ? r.xFeedCache : null;
@@ -344,7 +345,7 @@
     if (e.source !== window || !e.data || typeof e.data !== "object") return;
     const d = e.data;
     if (d.dx === "resp") onXResponse(d);
-    else if (d.dx === "fetched") {
+    else if (d.dx === "fetched" || d.dx === "translated") {
       const cb = pendingFetch.get(d.id);
       if (cb) {
         pendingFetch.delete(d.id);
@@ -366,6 +367,20 @@
         resolve(d);
       });
       window.postMessage({ dx: "fetch", id, req, cursor: cursor || null, count: focal ? 0 : FETCH_COUNT, focal: focal || null }, location.origin);
+    });
+  }
+  function bridgeTranslate(post, lang) {
+    return new Promise((resolve) => {
+      const id = "t" + ++fetchSeq + "-" + Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => {
+        pendingFetch.delete(id);
+        resolve(null);
+      }, FETCH_TIMEOUT_MS);
+      pendingFetch.set(id, (d) => {
+        clearTimeout(timer);
+        resolve(d);
+      });
+      window.postMessage({ dx: "translate", id, post, lang }, location.origin);
     });
   }
   // 扣住 X 自己的下一頁：Doomn't 的清單（renderFeed）或貼文頁的樹狀回覆（renderThread）開著時。update() 最後才送出，兩邊不會一關一開
@@ -529,6 +544,12 @@
       text: textOf(r),
       links: linksOf(r),
       tr: translationOf(r),
+      // 沒附譯文、但 X 說可以翻的（is_translatable）：卡片畫出來時再向 Grok 要（requestTr）。tco：譯文裡的 t.co 換回畫面上的網址
+      canTr: !!r.is_translatable,
+      lang: typeof L.lang === "string" ? L.lang : "",
+      tco: urlEntities(r)
+        .filter((u) => u.url && u.display_url)
+        .map((u) => [u.url, u.display_url]),
       photos: m.photos,
       video: m.video || !!c.video,
       link: !!c.link,
@@ -547,6 +568,9 @@
             text: quote.text,
             links: quote.links,
             tr: quote.tr,
+            canTr: quote.canTr,
+            lang: quote.lang,
+            tco: quote.tco,
             photos: quote.photos,
             video: quote.video,
             link: quote.link,
@@ -1000,26 +1024,111 @@
       return code;
     }
   }
+  const trOf = (p) => p.tr || (p.id && trCache.get(p.id)) || null;
+  const trBoxes = new WeakMap(); // 內文的 div → { p, card }：譯文晚到時（requestTr）換掉
   function postText(p, into, card) {
-    const orig = !p.tr || showOriginal.has(p.id);
-    into.appendChild(orig ? richText(p.text, p.links) : richText(p.tr.text, p.tr.links));
-    if (!p.tr) return;
+    const tr = trOf(p);
+    const orig = !tr || showOriginal.has(p.id);
+    const box = orig ? richText(p.text, p.links) : richText(tr.text, tr.links);
+    into.appendChild(box);
+    if (!tr) {
+      if (wantTr(p) && requestTr(p)) {
+        box.dataset.xcTrq = p.id;
+        trBoxes.set(box, { p, card });
+      }
+      return;
+    }
     const sw = el("button", "xc-post-tr");
     sw.type = "button";
-    sw.textContent = orig ? t("xShowTranslation") : t("xTranslated", { lang: langName(p.tr.from) }) + " · " + t("xShowOriginal");
+    sw.textContent = orig ? t("xShowTranslation") : t("xTranslated", { lang: langName(tr.from) }) + " · " + t("xShowOriginal");
     sw.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (showOriginal.has(p.id)) showOriginal.delete(p.id);
       else showOriginal.add(p.id);
-      const box = sw.previousElementSibling;
-      const tmp = document.createDocumentFragment();
-      postText(p, tmp, card);
-      box.replaceWith(tmp.firstChild);
-      sw.replaceWith(tmp.firstChild);
-      clampCard(card);
+      redrawText(box, p, card);
     });
     into.appendChild(sw);
+  }
+  // 換掉一則的內文（和底下的切換按鈕），再重新量要不要收起來
+  function redrawText(box, p, card) {
+    const sw = box.nextElementSibling && box.nextElementSibling.classList.contains("xc-post-tr") ? box.nextElementSibling : null;
+    const tmp = document.createDocumentFragment();
+    postText(p, tmp, card);
+    if (sw) sw.remove();
+    box.replaceWith(tmp);
+    clampCard(card);
+  }
+
+  // ---------- Grok 翻譯：X 沒附譯文、但說可以翻的貼文（2026-12-09 使用者要的） ----------
+  // 用 X 的「翻譯貼文」按鈕同一個 API（hook.js 的 translate；不帶 x-client-transaction-id，2026-12-09 試過 X 接受）。
+  // 只翻畫出來的卡片（一頁 10／30 則、貼文頁的回覆），一次 2 個；翻好的存起來（xTrCache，最多 TR_KEEP 則），不重複要。
+  // X 拒絕（不是 200）連續 TR_FAIL_MAX 次就這次不再要，不一直重試
+  const TR_KEEP = 400;
+  const TR_VERSION = 2; // 1 的譯文可能只有串流的第一段
+  const TR_PARALLEL = 2;
+  const TR_FAIL_MAX = 3;
+  const trLang = () => (/^[A-Za-z]{2,3}(-[A-Za-z]{2,4})?$/.test(document.documentElement.lang) ? document.documentElement.lang : "en");
+  const trCache = new Map(); // 貼文 ID → { text, links, from }（目前的 X 介面語言）
+  const trQueue = [];
+  const trWaiting = new Set();
+  let trBusy = 0;
+  let trFails = 0;
+  // 要翻的：X 說可以翻的（is_translatable），或語言跟 X 介面不一樣的（X 會把一些中文短句當成日文、標成不能翻，照樣翻得出來）。
+  // und（判斷不出）、qme（只有網址、提及）、zxx（沒有文字）等不翻
+  const NO_TR_LANG = /^(und|zxx|q[a-z]{2}|art)$/;
+  const langBase = (l) => String(l || "").toLowerCase().split("-")[0];
+  const wantTr = (p) => !!p.id && !!p.text && (p.canTr || (!!p.lang && !NO_TR_LANG.test(p.lang) && langBase(p.lang) !== langBase(trLang())));
+  function requestTr(p) {
+    if (trFails >= TR_FAIL_MAX || !p.text) return false;
+    if (!trWaiting.has(p.id)) {
+      trWaiting.add(p.id);
+      trQueue.push(p);
+      pumpTr();
+    }
+    return true;
+  }
+  function pumpTr() {
+    while (trBusy < TR_PARALLEL && trQueue.length && trFails < TR_FAIL_MAX) {
+      const p = trQueue.shift();
+      trBusy++;
+      bridgeTranslate(p.id, trLang()).then((d) => {
+        trBusy--;
+        trWaiting.delete(p.id);
+        // 第一次翻的貼文是一行一段串流回來（每段接在前一段後面，2026-12-09 量），翻過的一次一整段
+        const parts = d && d.status === 200 && Array.isArray(d.json) ? d.json.map((x) => x && x.result && x.result.text).filter((x) => typeof x === "string") : [];
+        let text = parts.length ? parts.join("") : null;
+        if (text === null) {
+          if (!d || d.status !== 200) trFails++;
+        } else {
+          trFails = 0;
+          for (const [u, shown] of p.tco || []) text = text.split(u).join(shown);
+          text = text.replace(/(\s*https:\/\/t\.co\/\w+)+\s*$/, "").trim();
+          if (text) gotTr(p.id, { text, links: p.links || [], from: p.lang || "" });
+        }
+        pumpTr();
+      });
+    }
+  }
+  function gotTr(id, tr) {
+    trCache.set(id, tr);
+    for (const box of document.querySelectorAll('.xc-post-text[data-xc-trq="' + id + '"]')) {
+      const b = trBoxes.get(box);
+      if (b && b.card.isConnected) redrawText(box, b.p, b.card);
+    }
+    saveTr();
+  }
+  let trSaveTimer = 0;
+  function saveTr() {
+    clearTimeout(trSaveTimer);
+    trSaveTimer = setTimeout(() => {
+      while (trCache.size > TR_KEEP) trCache.delete(trCache.keys().next().value);
+      store({ xTrCache: { v: TR_VERSION, lang: trLang(), items: Object.fromEntries(trCache) } });
+    }, 1000);
+  }
+  function loadTr(v) {
+    if (!v || typeof v !== "object" || v.v !== TR_VERSION || v.lang !== trLang() || !v.items || typeof v.items !== "object") return;
+    for (const [id, tr] of Object.entries(v.items)) if (tr && typeof tr.text === "string" && !trCache.has(id)) trCache.set(id, tr);
   }
   function postCard(p) {
     const a = el("a", "xc-post");
