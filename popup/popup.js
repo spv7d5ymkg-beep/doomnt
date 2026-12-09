@@ -171,6 +171,37 @@ chrome.storage.onChanged.addListener((changes, area) => {
 doomntI18n.onChange(renderHealth);
 
 // ---------- X ----------
+// X 看得懂的語言（xKnownLangs：X 的語言代碼陣列；還沒選過就是瀏覽器語言加英文）：其他語言的貼文用 Grok 翻譯（x/content.js 的 wantTr）
+{
+  const LANGS = [
+    ["zh", "中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["es", "Español"], ["fr", "Français"],
+    ["de", "Deutsch"], ["pt", "Português"], ["it", "Italiano"], ["ru", "Русский"], ["uk", "Українська"], ["ar", "العربية"],
+    ["th", "ไทย"], ["vi", "Tiếng Việt"], ["id", "Indonesia"], ["tr", "Türkçe"], ["hi", "हिन्दी"],
+  ];
+  const box = document.getElementById("xKnownLangs");
+  const base = (navigator.language || "en").toLowerCase().split("-")[0];
+  const def = [...new Set([base, "en"])];
+  chrome.storage.local.get({ xKnownLangs: null }, (r) => {
+    const known = new Set(Array.isArray(r.xKnownLangs) ? r.xKnownLangs : def);
+    for (const [code, name] of LANGS) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = code;
+      input.checked = known.has(code);
+      const span = document.createElement("span");
+      span.textContent = name;
+      label.append(input, span);
+      box.appendChild(label);
+      input.addEventListener("change", () => {
+        if (input.checked) known.add(code);
+        else known.delete(code);
+        chrome.storage.local.set({ xKnownLangs: [...known] });
+      });
+    }
+  });
+}
+
 // X 貼文清單每頁幾則（xPageSize：10 或 30，預設 10；2.67 以前是 10～100 的滑桿，20 以下當 10、以上當 30。x/content.js 跟著改）
 {
   const radios = document.querySelectorAll('input[name="xPageSize"]');

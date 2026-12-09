@@ -143,13 +143,14 @@
     for (const k of ["doomntXLocks", "doomntXNoLimits", "doomntXNewsFull", "doomntXLockedUntil"]) localStorage.removeItem(k);
   } catch {}
   try {
-    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true, xTrCache: null };
+    const want = { [KEY_FOLLOWING]: null, [KEY_CACHE]: null, xFollowing: null, xFeedCache: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true, xTrCache: null, xKnownLangs: null };
     chrome.storage.local.get(want, (r) => {
       if (chrome.runtime.lastError) return;
       pageSize = normPageSize(r.xPageSize);
       setNoAlgo(r.xNoAlgo !== false);
       setClass(root, "xc-hide-drawers", r.xHideDrawers !== false);
       loadTr(r.xTrCache);
+      setKnownLangs(r.xKnownLangs);
       // 舊的不分帳號的資料：這個帳號還沒有自己的，就接手；沒登入（ACCOUNT 是空的）不接手
       const oldF = ACCOUNT && !r[KEY_FOLLOWING] ? r.xFollowing : null;
       const oldC = ACCOUNT && !r[KEY_CACHE] ? r.xFeedCache : null;
@@ -178,6 +179,11 @@
       if (changes.xNoAlgo) {
         setNoAlgo(changes.xNoAlgo.newValue !== false);
         feedSig = "";
+        update();
+      }
+      if (changes.xKnownLangs && setKnownLangs(changes.xKnownLangs.newValue)) {
+        feedSig = "";
+        tVersion++;
         update();
       }
       if (changes.xHideDrawers) setClass(root, "xc-hide-drawers", changes.xHideDrawers.newValue !== false);
@@ -1024,7 +1030,7 @@
       return code;
     }
   }
-  const trOf = (p) => p.tr || (wantTr(p) && trCache.get(p.id)) || null;
+  const trOf = (p) => (wantTr(p) && (p.tr || trCache.get(p.id))) || null;
   const trBoxes = new WeakMap(); // 內文的 div → { p, card }：譯文晚到時（requestTr）換掉
   function postText(p, into, card) {
     const tr = trOf(p);
@@ -1074,9 +1080,29 @@
   const trWaiting = new Set();
   let trBusy = 0;
   let trFails = 0;
-  // 要翻的：X 說可以翻的（is_translatable）。X 照使用者在 X 設定裡選的語言（設定 → 語言 → App and post languages）判斷，
-  // 選了的語言的貼文就不能翻（2026-12-09 使用者要的：照 X 的設定）。譯成 X 介面的語言（trLang）
-  const wantTr = (p) => !!p.id && !!p.text && p.canTr;
+  // 要翻的：語言不在 Doomn't 設定的「看得懂的語言」（xKnownLangs）裡的貼文，譯成 X 介面的語言（trLang）。
+  // X 設定裡的語言（App and post languages）勾了也不影響 is_translatable（2026-12-09 使用者試過），所以 Doomn't 自己設。
+  // und（判斷不出）、zxx（沒有文字）、q**（只有網址、提及等）不翻。X 會把一些中文短句判成日文：沒有假名的「日文」當中文
+  const NO_TR_LANG = /^(und|zxx|q[a-z]{2}|art)$/;
+  const langBase = (l) => String(l || "").toLowerCase().split("-")[0];
+  const defaultKnown = () => [...new Set([langBase(navigator.language) || "en", "en"])];
+  let knownLangs = new Set(defaultKnown());
+  function postLang(p) {
+    const l = langBase(p.lang);
+    return l === "ja" && !/[\u3040-\u30ff]/.test(p.text) ? "zh" : l;
+  }
+  const wantTr = (p) => {
+    if (!p.id || !p.text) return false;
+    const l = postLang(p);
+    return !!l && !NO_TR_LANG.test(l) && !knownLangs.has(l) && l !== langBase(trLang());
+  };
+  function setKnownLangs(v) {
+    const list = Array.isArray(v) ? v.filter((x) => typeof x === "string") : defaultKnown();
+    const next = new Set(list);
+    if ([...next].sort().join() === [...knownLangs].sort().join()) return false;
+    knownLangs = next;
+    return true;
+  }
   function requestTr(p) {
     if (trFails >= TR_FAIL_MAX || !p.text) return false;
     if (!trWaiting.has(p.id)) {

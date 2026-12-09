@@ -442,3 +442,11 @@
   網頁的 localStorage、cookie 裡沒有，所以 Doomn't 不自己讀，交給 X 算的 is_translatable。2026-12-09 使用者的設定只勾了 British English。
 - 只翻畫出來的卡片，一次 2 個；存 chrome.storage.local 的 xTrCache（{ v, lang, items }，最多 400 則，介面語言換了就不用）。
   連續 3 次不是 200 就這次不再要。貼文頁最上面那則是 X 自己畫的，照 X 原本的「翻譯貼文」按鈕。
+
+## 看得懂的語言（2.78，2026-12-09）
+
+- 使用者在 X 設定裡勾了繁體中文，is_translatable 還是一樣（中文 70 則全是 true），X 的語言設定沒有作用。改成 Doomn't 自己設：
+  彈出視窗 X 的「看得懂的語言」（xKnownLangs，X 的語言代碼陣列；沒選過就是瀏覽器語言加英文，使用者是 zh、en）。
+- 要翻的：legacy.lang 不在 xKnownLangs、也不是 X 介面語言；und、zxx、q** 不翻。沒有假名的 ja 當 zh（X 會把中文短句判成日文）。
+  X 自己附的譯文（grok_translated_post_with_availability）也照這個規則，看得懂的語言不顯示。
+- 改了設定：清單和貼文頁重畫（feedSig、tVersion）。

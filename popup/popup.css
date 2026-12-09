@@ -347,6 +347,38 @@ select:focus-visible {
   outline-offset: -2px;
 }
 
+/* X 看得懂的語言：可以複選的小標籤 */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips label {
+  cursor: pointer;
+}
+.chips input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.chips span {
+  display: block;
+  padding: 3px 10px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.4));
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.chips input:checked + span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.chips input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* X 的額度關掉時（popup.js 的 showXLimits）：狀態和滑桿收起來 */
 .row[hidden] {
   display: none;
