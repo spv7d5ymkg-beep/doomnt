@@ -2544,6 +2544,44 @@
     hideMedia();
     applyCuts();
     applyLook();
+    try {
+      convertNative();
+    } catch (err) {
+      console.error("[Doomn't] s2t", err);
+    }
+  }
+
+  // ---------- X 自己畫的貼文：簡體在本機轉成繁體（2026-12-09 使用者要的） ----------
+  // 貼文頁最上面那則、通知等不是 Doomn't 的卡片：直接改 [data-testid="tweetText"] 裡的字（X 有給 lang）。
+  // 每個文字節點記住原文和轉好的（nativeS2T）：X 重畫把字換回原文就再轉一次；「看得懂的語言」改了、不用轉了就換回原文。
+  // 只換字，不加切換原文的按鈕（不在 X 的 React 畫面裡插東西）；詞跨過連結、表情符號的邊界時只照單字轉
+  const nativeS2T = new WeakMap(); // 文字節點 → { orig, conv }
+  const nativeText = new WeakMap(); // tweetText → 轉之前的全文（轉過以後 textContent 是繁體，判斷簡繁要用原文）
+  function convertNative() {
+    if (typeof window.doomntS2T !== "function") return;
+    for (const el of document.querySelectorAll('[data-testid="tweetText"]')) {
+      const done = el.dataset.xcS2t === "1";
+      if (!done && !el.checkVisibility()) continue; // 藏起來的 X 原本的清單不用轉
+      const text = (done && nativeText.get(el)) || el.textContent;
+      const want = trTarget({ id: "native", text, lang: el.getAttribute("lang") || "" }) === "zh-TW";
+      if (want && !done) nativeText.set(el, text);
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const rec = nativeS2T.get(n);
+        if (want) {
+          if (rec && n.nodeValue === rec.conv) continue;
+          const orig = n.nodeValue;
+          const conv = window.doomntS2T(orig);
+          nativeS2T.set(n, { orig, conv });
+          if (conv !== orig) n.nodeValue = conv;
+        } else if (rec && n.nodeValue === rec.conv) {
+          n.nodeValue = rec.orig;
+          nativeS2T.delete(n);
+        }
+      }
+      if (want) el.dataset.xcS2t = "1";
+      else delete el.dataset.xcS2t;
+    }
   }
 
   // ---------- 關掉演算法推薦（noAlgo） ----------
