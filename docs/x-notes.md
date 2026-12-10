@@ -522,6 +522,6 @@
 ## 不提示有圖、點進貼文等 5 秒（3.6.0，2026-12-10）
 
 - 使用者藏圖片是為了少做「這則值不值得看」的決定，所以小標籤和預覽小視窗整個拿掉；沒有文字的貼文才寫「圖片／影片／連結」（data-xc-emoji）。
-- 貼文頁那則：holdMedia 在貼文放進頁面、還沒畫出來之前就標 data-xc-hold（圖片留著位置，不跳）。離開記 imgLeave，等到了記 imgShown。
+- 貼文頁那則：holdMedia 在貼文放進頁面、還沒畫出來之前就標 data-xc-hold（圖片先模糊、上面放標誌，位置不變所以不跳）。離開記 imgLeave，等到了記 imgShown。
 - 影片不自動播：用 pause() 擋，X 會在同一刻再 play()，一秒互打幾十次。改成 x/hook.js 包住 HTMLMediaElement.play，
   不是使用者按的就回 NotAllowedError（和瀏覽器擋自動播放一樣），X 就停下來、顯示播放鍵。
