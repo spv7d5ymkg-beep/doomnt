@@ -4,7 +4,7 @@
 //     v 版本；ms 使用時間；night 其中 0～5 點；opens 打開幾次；quick 其中離開 5 分鐘內又打開的；sess 每次用多久（秒）
 //     scroll 捲了幾個螢幕高；binge 連續滑超過 10 分鐘幾次；errors Doomn't 自己的錯誤
 //     功能：pageEnd 滑到一頁的底（看到分頁按鈕）；nextAsk／nextCancel／next 按下一頁、取消倒數、真的換頁；
-//       cool 新貼文被 5 分鐘倒數擋下；news 載入新貼文；ytHome 打開清空的 YouTube 首頁；imgWait／imgLeave／imgShown X 點進貼文等圖片、沒等完就離開、等到了；items 點開幾支影片／幾則貼文
+//       cool 新貼文被 5 分鐘倒數擋下；news 載入新貼文；ytHome 打開清空的 YouTube 首頁；imgBlur／imgWait／imgLeave／imgShown X 點進有圖的貼文、點圖片開始等、沒等完就離開、等到了；items 點開幾支影片／幾則貼文
 //     名稱後面加 Leave／Stay（pageEnd、cool、ytHome 有）：碰到那個功能 1 分鐘後離開了網站／還在。Leave 的比例就是那個功能多有效
 //     set 當天的設定
 //   "statsCur" = { youtube: { last: 最近使用, ms: 這一次用多久 }, … }

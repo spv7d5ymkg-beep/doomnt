@@ -525,3 +525,4 @@
 - 貼文頁那則：holdMedia 在貼文放進頁面、還沒畫出來之前就標 data-xc-hold（圖片先模糊、上面放標誌，位置不變所以不跳）。離開記 imgLeave，等到了記 imgShown。
 - 影片不自動播：用 pause() 擋，X 會在同一刻再 play()，一秒互打幾十次。改成 x/hook.js 包住 HTMLMediaElement.play，
   不是使用者按的就回 NotAllowedError（和瀏覽器擋自動播放一樣），X 就停下來、顯示播放鍵。
+- 3.7.0：小標籤要回來（沒有預覽）；點進貼文圖片一直模糊，點了圖片才開始 5 秒（startHold）。點擊在 window 的 capture 階段攔下，X 收不到。

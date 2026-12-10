@@ -1,6 +1,6 @@
 // X（x.com）：用 X 自己的清單，加上分頁、不顯示圖片和影片（3.0.0 起；使用者 2026-12-10 決定，2.57～2.83 是 Doomn't 自己畫清單）。
 // 1. 分頁：X 的清單照樣由 X 畫，Doomn't 一次只露出 10 或 30 則，底下是分頁按鈕（下一頁要等 5 秒）。見 syncPages。
-// 2. 清單和回覆裡的圖片、影片、連結大圖不顯示，也不提示有圖（沒有文字的貼文才寫「圖片」）；點進貼文等 5 秒才看得到。
+// 2. 清單和回覆裡的圖片、影片、連結大圖不顯示，換成時間後面的小標籤（img vid link）；點進貼文是模糊的，點圖片再等 5 秒才看得到。
 // 3. 「追蹤中」：上次看到的地方畫一條線，線下的舊貼文變淡。
 // 4. 翻譯：簡體在本機轉成繁體，其他看不懂的語言用 Grok 翻譯。
 // 5. Explore、趨勢、新聞故事照 X 原本的樣子；貼文頁回覆下面的推薦貼文（Discover more）拿掉。
@@ -1052,9 +1052,9 @@
   }
 
   // ---------- X 其他的清單（回覆、通知等）不顯示圖片、影片、連結預覽圖（點進貼文才看得到） ----------
-  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖都藏起來，也不提示有圖：看到有圖就會想「要不要看」，選來選去很累
-  // （使用者 2026-12-10 決定，3.6.0；以前有 img vid 小標籤和預覽）。完全沒有文字的貼文看起來會是空的，才在時間後面寫淡淡的「圖片」。
-  // 例外：貼文頁上那則貼文本身（ID 跟網址一樣）等 5 秒才顯示（holdMedia），包含它引用的貼文的圖。
+  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖都藏起來，作者那一行的時間後面加小標籤（img×2 vid link），沒有預覽
+  // （3.6.0 拿掉過標籤，使用者 2026-12-10 又要回來，3.7.0）。
+  // 例外：貼文頁上那則貼文本身（ID 跟網址一樣）先模糊，點了再等 5 秒才顯示（holdMedia），包含它引用的貼文的圖。
   // 找要藏的範圍：從圖片元素往上爬，爬到「再上一層就會包含文字、作者、按鈕列或引用的貼文」為止。
   // 小的連結卡片（左邊小圖、右邊文字）只藏小圖；大的連結卡片標題疊在圖上，整張藏起來（link）。
   // 2026-12-01 量的：照片 [data-testid="tweetPhoto"]、影片 videoComponent／videoPlayer、連結卡片 card.wrapper（大圖 card.layoutLarge.media、小圖 card.layoutSmall.media）。
@@ -1077,21 +1077,15 @@
       (ph) => !ph.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"], video'),
     ).length;
     const parts = [];
-    if (photos) parts.push("xImage");
-    if (video) parts.push("xVideo");
-    return parts.length ? parts : ["xImage"];
+    if (photos) parts.push("img" + (photos > 1 ? "×" + photos : ""));
+    if (video) parts.push("vid");
+    return parts.length ? parts : ["img"];
   }
   // 這一塊屬於哪一行作者：在引用的貼文（div[role="link"]）裡就是引用的那一行，不然是貼文自己的
   function nameLineOf(box, art) {
     const quote = box.closest('div[role="link"]');
     if (quote && art.contains(quote)) return quote.querySelector('[data-testid="User-Name"]');
     return own(art, '[data-testid="User-Name"]')[0] || null;
-  }
-  // 那則貼文（或引用的貼文）有沒有文字
-  function hasText(box, art) {
-    const quote = box.closest('div[role="link"]');
-    if (quote && art.contains(quote)) return !!quote.querySelector('[data-testid="tweetText"]');
-    return !!own(art, '[data-testid="tweetText"]').length;
   }
   function scanArticle(art, add) {
     for (const card of art.querySelectorAll('[data-testid="card.wrapper"]')) {
@@ -1100,8 +1094,8 @@
         add(small, []); // 小卡片：只藏左邊的小圖（標題本來就在旁邊），不加圖示
         continue;
       }
-      if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) add(card, ["xVideo"]);
-      else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, ["xLink"]);
+      if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) add(card, ["vid"]);
+      else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, ["link"]);
     }
     const seen = new Set();
     // 貼文剛放進頁面時圖片、影片只是空框（padding-bottom: 66.9% 撐出高度，還沒有 tweetPhoto 等標記），X 這時就量高度，所以也要藏
@@ -1115,8 +1109,7 @@
     }
   }
   const focalId = () => (isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null);
-  const mediaLabel = (list) => [...new Set(list)].map((k) => t(k)).join(" ");
-  // ---------- 點進貼文：圖片、影片等 5 秒才出來（使用者 2026-12-10 決定，3.6.0） ----------
+  // ---------- 點進貼文：圖片、影片先模糊，點了再等 5 秒才出來（使用者 2026-12-10 決定，3.7.0；3.6 是點進貼文就開始等） ----------
   // 位置和大小照留（畫面不跳），上面一條橘線由上往下劃，劃完才顯示（style.css 的 [data-xc-hold]）。離開就取消；10 分鐘內看過的不用等
   const HOLD_MS = 5000;
   const HOLD_SEEN_MS = 10 * 60 * 1000;
@@ -1131,21 +1124,45 @@
     const h = hold;
     if (h.done) return;
     scanArticle(art, (box) => {
-      if (!h.timer) {
-        doomntStat("imgWait");
-        h.start = Date.now();
-        h.timer = setTimeout(() => {
-          h.done = true;
-          holdSeen.set(id, Date.now());
-          doomntStat("imgShown");
-          endHold();
-        }, HOLD_MS);
+      if (!h.seen) {
+        h.seen = true;
+        doomntStat("imgBlur");
       }
       if (box.hasAttribute("data-xc-hold")) return;
       box.setAttribute("data-xc-hold", "");
-      box.style.setProperty("--xc-hold", h.start - Date.now() + "ms"); // 晚一點才出現的圖，線從同樣的進度開始
+      if (h.timer) runHold(box);
     });
   }
+  // 橘線開始劃；晚一點才出現的圖，線從同樣的進度開始
+  function runHold(box) {
+    box.setAttribute("data-xc-hold", "run");
+    box.style.setProperty("--xc-hold", hold.start - Date.now() + "ms");
+  }
+  function startHold() {
+    const h = hold;
+    if (!h || h.timer || h.done) return;
+    doomntStat("imgWait");
+    h.start = Date.now();
+    h.timer = setTimeout(() => {
+      h.done = true;
+      holdSeen.set(h.id, Date.now());
+      doomntStat("imgShown");
+      endHold();
+    }, HOLD_MS);
+    for (const b of document.querySelectorAll("[data-xc-hold]")) runHold(b);
+  }
+  // 模糊的時候點圖片只會開始等，不讓 X 收到（不然會打開大圖、播放影片、或點進引用的貼文）
+  for (const ev of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "auxclick"])
+    window.addEventListener(
+      ev,
+      (e) => {
+        if (dead || !(e.target.closest && e.target.closest("[data-xc-hold]"))) return;
+        if (ev !== "touchstart" && ev !== "touchend") e.preventDefault();
+        e.stopImmediatePropagation();
+        if (ev === "click") startHold();
+      },
+      { capture: true, passive: false },
+    );
   function endHold() {
     for (const b of document.querySelectorAll("[data-xc-hold]")) {
       b.removeAttribute("data-xc-hold");
@@ -1199,11 +1216,11 @@
       const lines = new Map();
       scanArticle(art, (box, list) => {
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
-        const line = list.length && !hasText(box, art) && nameLineOf(box, art);
+        const line = list.length && nameLineOf(box, art);
         if (line) lines.set(line, (lines.get(line) || []).concat(list));
       });
       for (const [line, list] of lines) {
-        const v = mediaLabel(list);
+        const v = list.join(" ");
         if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
       }
     }
@@ -1212,7 +1229,7 @@
   function hideMedia() {
     const focal = focalId();
     const boxes = new Set();
-    const emojis = new Map(); // User-Name → [xImage／xVideo／xLink, …]
+    const emojis = new Map(); // User-Name → [img／vid／link, …]
     for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
       if (focal && postId(art) === focal) {
         holdMedia(art, focal);
@@ -1221,14 +1238,14 @@
       scanArticle(art, (box, list) => {
         boxes.add(box);
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
-        const line = list.length && !hasText(box, art) && nameLineOf(box, art);
+        const line = list.length && nameLineOf(box, art);
         if (line) emojis.set(line, (emojis.get(line) || []).concat(list));
       });
     }
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
     for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
     for (const [line, list] of emojis) {
-      const v = mediaLabel(list);
+      const v = list.join(" ");
       if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
     }
   }
