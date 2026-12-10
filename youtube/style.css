@@ -234,7 +234,7 @@ ytd-comments.ytc-stale-comments ytd-comment-thread-renderer {
   display: none !important;
 }
 
-/* 訂閱內容：今天和更早上傳的影片之間的紅線（Doom't 主色 #FF4F1A，像圖示上那條橫線），線下標「更早」 */
+/* 訂閱內容：今天和更早上傳的影片之間的紅線（Doomn't 主色 #FF4F1A，像圖示上那條橫線），線下標「更早」 */
 ytd-browse[page-subtype="subscriptions"] ytd-rich-item-renderer.ytc-last-today {
   border-bottom: none !important;
 }
@@ -674,9 +674,23 @@ ytd-video-renderer .metadata-snippet-text {
 .ytContentMetadataViewModelLeadingIcon {
   display: none !important;
 }
+/* 有些地方（頻道頁最上面、搜尋結果的頻道）YouTube 自己有 •：變透明，一律只看得到 Doomn't 的，不會變成兩個點 */
+.ytContentMetadataViewModelDelimiter {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  -webkit-text-fill-color: transparent;
+}
 .ytContentMetadataViewModelDelimiter::before {
   content: "•";
-  margin: 0 6px;
+  position: absolute;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  -webkit-text-fill-color: currentColor;
+}
+.ytContentMetadataViewModelDelimiter::after {
+  content: "\200b"; /* 空的也要有一行的高度 */
 }
 ytc-duration::before {
   content: "•";
