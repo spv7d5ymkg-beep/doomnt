@@ -308,7 +308,7 @@
 ## 舊版 Twitter 主題、藍色的 #標籤（2026-12-02）
 - 使用者：X 標誌換成鳥；彈出視窗叫 legacy Twitter theme，一個開關同時開深藍配色、鳥、Twemoji。原本的「舊 Twitter 主題」和「Twemoji」兩個開關合併成 xClassic
   （Helvetica 字型照使用者選的保留）；舊的 xTwemoji 設定不再讀。
-- Twitter 原本的藍鳥是商標圖案，不照著畫；用 Doomn't 自己畫的圓胖小鳥（身體＋頭、挖空的眼睛、深藍翅膀、兩隻腳，24×24），使用者選的。
+- 藍鳥：2.83.0 起用 Twitter 原本的藍鳥（Simple Icons 的 path，24×24；2026-12-10 使用者要的），之前是 Doomn't 自己畫的小鳥。
 - 左上角標誌：`header[role="banner"] h1[role="heading"] > a[href="/home"] > div > svg`（52×52 的連結、50×50 的 div、裡面 50×30 的 svg）。
   svg 藏起來（visibility），div 放藍鳥背景圖（--xc-bird，content.js 從同一份 path 做出 data URL）。載入畫面 #placeholder 也換。
 - 分頁小圖示：在 <head> 最後面加 link#xc-favicon（rel=icon、SVG）。（Claude in Chrome 操作中的分頁會被它自己換成它的圖示，量不到 X 原本的。）

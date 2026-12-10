@@ -2286,7 +2286,7 @@
   }
 
   // ---------- 外觀：舊版 Twitter 主題（彈出視窗的一個開關，預設關閉） ----------
-  // xClassic：配色換回舊 Twitter 的深藍 Dim、左上角的 X 換成藍鳥（Doomn't 自己畫的，不是 Twitter 的商標）、
+  // xClassic：配色換回舊 Twitter 的深藍 Dim、左上角的 X 換成 Twitter 的藍鳥、
   // 表情符號改用 Twemoji 字型（fonts/）、字型換回 Helvetica Neue。以前 Twemoji 是另一個開關，2026-12-02 照使用者的意思合併。
   // 字型、表情符號、標誌只靠 CSS（style.css 的 html.xc-classic），分頁的小圖示見 setFavicon。
   // 顏色：整套換成舊 Twitter 的深藍 Dim 配色（背景 #15202B、分隔線 #38444D、次要文字 #8899A6、強調色 #1DA1F2）。
@@ -2337,23 +2337,15 @@
       else localStorage.removeItem(LOCAL_LOOK);
     } catch {}
   }
-  // 藍鳥（Doomn't 自己畫的圓胖小鳥：身體＋頭、翅膀、兩隻腳，24×24）：左上角的標誌（style.css 用 --xc-bird）和分頁的小圖示
-  const BIRD_BODY =
-    "M1.5 12.5L5.6 11.6C6.6 9.6 8.8 8.6 11.4 8.9C11.6 6 13.4 3.8 15.8 3.8C18.2 3.8 19.8 5.6 19.9 7.4L22.6 8.4L19.8 9.6C19.6 15 16.4 19 11.2 19C8 19 6 17.6 5.2 15.4Z" +
-    "M16.6 6.3a.9.9 0 1 0 .01 0Z"; // 眼睛是挖空的
-  const BIRD_WING = "M7.6 12.2C10.2 11 13.6 11.8 15 14.4C12.8 13.8 10.2 14.2 7.8 15.8C8.8 14.6 8.8 13.2 7.6 12.2Z";
-  const BIRD_LEGS = "M10.2 19v2.2M12.8 18.8v2.3";
+  // Twitter 原本的藍鳥（2012 年版，path 取自 Simple Icons，24×24；圖案是 X Corp. 的商標，使用者 2026-12-10 要的）：
+  // 左上角的標誌（style.css 用 --xc-bird）和分頁的小圖示
+  const BIRD =
+    "M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z";
   // 分頁的小圖示：開著主題時在 <head> 最後面加一個藍鳥的 icon（瀏覽器用最後一個），X 之後加的東西排到它後面就再移到最後
   const BIRD_ICON =
     "data:image/svg+xml," +
     encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1DA1F2" fill-rule="evenodd" d="' +
-        BIRD_BODY +
-        '"/><path fill="#0E7CC1" d="' +
-        BIRD_WING +
-        '"/><path stroke="#0E7CC1" stroke-width="1.1" stroke-linecap="round" d="' +
-        BIRD_LEGS +
-        '"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1DA1F2" d="' + BIRD + '"/></svg>',
     );
   root.style.setProperty("--xc-bird", 'url("' + BIRD_ICON + '")');
   let favicon = null;
