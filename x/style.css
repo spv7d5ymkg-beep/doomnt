@@ -229,35 +229,42 @@ html.xc-classic #xc-pager button {
   opacity: 0.8;
   white-space: nowrap;
 }
-/* 點進貼文、圖片還在等（content.js 的 holdMedia）：留著位置，橘線 5 秒由上往下劃 */
+/* 點進貼文、圖片還在等（content.js 的 holdMedia）：留著位置，中間放 Doomn't 標誌，標誌的橘線 5 秒由上往下劃過三條貼文。
+   標誌放在圖片中間，圖很高時放在看得到的地方 */
 [data-xc-hold] {
   pointer-events: none !important;
 }
 [data-xc-hold] > * {
   opacity: 0 !important;
 }
-[data-xc-hold]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 1px solid rgba(113, 118, 123, 0.35);
-  border-radius: 16px;
-  background: rgba(113, 118, 123, 0.08);
-}
+[data-xc-hold]::before,
 [data-xc-hold]::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
+  top: min(50%, 30vh);
+  left: 50%;
+}
+[data-xc-hold]::before {
+  width: 72px;
+  height: 72px;
+  transform: translate(-50%, -50%);
+  background: var(--xc-fg, #fff);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='26' y='16' width='48' height='18' rx='4'/%3E%3Crect x='26' y='41' width='48' height='18' rx='4' opacity='.4'/%3E%3Crect x='26' y='66' width='48' height='18' rx='4' opacity='.15'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+[data-xc-hold]::after {
+  width: 55px;
   height: 4px;
   border-radius: 2px;
   background: #ff4f1a;
+  transform: translate(-50%, -50%);
   animation: xc-hold 5s linear var(--xc-hold, 0ms) both;
 }
 @keyframes xc-hold {
+  from {
+    transform: translate(-50%, calc(-50% - 26px));
+  }
   to {
-    top: min(100% - 4px, 55vh); /* 圖比畫面高時只劃看得到的部分 */
+    transform: translate(-50%, calc(-50% + 26px));
   }
 }
 @media (prefers-reduced-motion: reduce) {
