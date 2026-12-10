@@ -80,6 +80,31 @@
     };
   }
 
+  // 點進貼文的影片不自動播放，自己按才播（x/content.js 標 data-xc-focal）：照瀏覽器擋自動播放的方式回覆 X，X 就會顯示播放鍵。
+  // 用 pause() 擋的話 X 會馬上再播，一直互相打架（2026-12-10 量到）
+  let pressAt = 0;
+  let pressOn = null;
+  for (const ev of ["pointerdown", "keydown"])
+    window.addEventListener(
+      ev,
+      (e) => {
+        pressAt = Date.now();
+        pressOn = e.target;
+      },
+      true,
+    );
+  const PLAYER = '[data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="tweetPhoto"]';
+  const pressed = new WeakSet();
+  const origPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    if (!pressed.has(this) && this.closest("[data-xc-focal]")) {
+      const player = this.closest(PLAYER) || this;
+      if (Date.now() - pressAt < 1500 && pressOn && player.contains(pressOn)) pressed.add(this);
+      else return Promise.reject(new DOMException("play() failed because the user didn't interact", "NotAllowedError"));
+    }
+    return origPlay.apply(this, arguments);
+  };
+
   // X 的清單上面變高時會 window.scrollBy 讓畫面不動；分頁時 x/content.js 已經補過（data-doomnt-owed），扣掉，不然會修過頭、貼文跳一下
   const origBy = window.scrollBy;
   window.scrollBy = function (x, y) {

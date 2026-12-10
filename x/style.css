@@ -162,69 +162,6 @@ html.xc-classic #xc-pager button {
   border-color: rgb(56, 68, 77);
 }
 
-/* 圖片、影片、連結的預覽小視窗（content.js 的 showPreview）：滑鼠停在小圖示上才出現，不接滑鼠 */
-#xc-preview {
-  position: fixed;
-  z-index: 2147483000;
-  width: 320px;
-  padding: 6px;
-  border: 1px solid rgba(113, 118, 123, 0.35);
-  border-radius: 14px;
-  background: var(--xc-bg, #000);
-  color: var(--xc-fg, #e7e9ea);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
-}
-.xc-pv-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-}
-.xc-pv-grid[data-n="1"] {
-  grid-template-columns: 1fr;
-}
-.xc-pv-cell {
-  position: relative;
-  overflow: hidden;
-  border-radius: 10px;
-  background: rgba(113, 118, 123, 0.2);
-  aspect-ratio: 1;
-}
-.xc-pv-grid[data-n="2"] .xc-pv-cell {
-  aspect-ratio: 4 / 5;
-}
-.xc-pv-grid[data-n="3"] .xc-pv-cell:first-child {
-  grid-row: span 2;
-  aspect-ratio: auto;
-}
-.xc-pv-cell img,
-.xc-pv-cell video {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.xc-pv-play {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  padding: 6px 10px 6px 12px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  font-size: 14px;
-}
-.xc-pv-title {
-  margin: 6px 4px 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.xc-pv-domain {
-  margin: 2px 4px 2px;
-  color: rgb(113, 118, 123);
-  font-size: 13px;
-}
 /* ========== 分頁按鈕（content.js 的 pagerEl） ========== */
 #xc-pager {
   display: flex;
@@ -278,7 +215,7 @@ html.xc-classic #xc-pager button {
 
 /* ========== X 其他的清單（回覆、通知等）不顯示圖片、影片、連結預覽圖（content.js 的 hideMedia） ========== */
 /* [data-xc-media] 是圖片那一塊：整個不顯示（在貼文格子裡面，不是格子本身，不影響 X 的虛擬清單）。
-   作者那一行（User-Name）的 data-xc-emoji 是小標籤（img×2 vid link），畫在時間後面 */
+   沒有文字的貼文：作者那一行（User-Name）的 data-xc-emoji 寫「圖片」等，畫在時間後面 */
 [data-xc-media] {
   display: none !important;
 }
@@ -287,13 +224,46 @@ html.xc-classic #xc-pager button {
   flex-shrink: 0;
   align-self: center;
   margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid rgba(113, 118, 123, 0.5);
-  border-radius: 4px;
   color: rgb(113, 118, 123);
-  font: 600 11px/16px -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  letter-spacing: 0.02em;
+  font-size: 13px;
+  opacity: 0.8;
   white-space: nowrap;
+}
+/* 點進貼文、圖片還在等（content.js 的 holdMedia）：留著位置，橘線 5 秒由上往下劃 */
+[data-xc-hold] {
+  pointer-events: none !important;
+}
+[data-xc-hold] > * {
+  opacity: 0 !important;
+}
+[data-xc-hold]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(113, 118, 123, 0.35);
+  border-radius: 16px;
+  background: rgba(113, 118, 123, 0.08);
+}
+[data-xc-hold]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: #ff4f1a;
+  animation: xc-hold 5s linear var(--xc-hold, 0ms) both;
+}
+@keyframes xc-hold {
+  to {
+    top: min(100% - 4px, 55vh); /* 圖比畫面高時只劃看得到的部分 */
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-xc-hold]::after {
+    animation: none;
+  }
 }
 
 /* ========== 右欄拿掉、中間那欄加寬（content.js 的 isWide；私訊頁不動） ========== */

@@ -1,6 +1,6 @@
 // X（x.com）：用 X 自己的清單，加上分頁、不顯示圖片和影片（3.0.0 起；使用者 2026-12-10 決定，2.57～2.83 是 Doomn't 自己畫清單）。
 // 1. 分頁：X 的清單照樣由 X 畫，Doomn't 一次只露出 10 或 30 則，底下是分頁按鈕（下一頁要等 5 秒）。見 syncPages。
-// 2. 清單和回覆裡的圖片、影片、連結大圖不顯示，換成時間後面的小標籤（img vid link），滑鼠停上去可以預覽；點進貼文看得到完整的。
+// 2. 清單和回覆裡的圖片、影片、連結大圖不顯示，也不提示有圖（沒有文字的貼文才寫「圖片」）；點進貼文等 5 秒才看得到。
 // 3. 「追蹤中」：上次看到的地方畫一條線，線下的舊貼文變淡。
 // 4. 翻譯：簡體在本機轉成繁體，其他看不懂的語言用 Grok 翻譯。
 // 5. Explore、趨勢、新聞故事照 X 原本的樣子；貼文頁回覆下面的推薦貼文（Discover more）拿掉。
@@ -312,13 +312,6 @@
       window.postMessage({ dx: "translate", id, post, lang }, location.origin);
     });
   }
-  // 預覽小視窗用的網址只收 X 自己的圖片、影片伺服器
-  const pbsUrl = (u) => (typeof u === "string" && /^https:\/\/pbs\.twimg\.com\//.test(u) ? u : "");
-  const vidUrl = (u) => (typeof u === "string" && /^https:\/\/video\.twimg\.com\//.test(u) ? u : "");
-  const EMOJI_PHOTO = "img";
-  const EMOJI_VIDEO = "vid";
-  const EMOJI_LINK = "link";
-
   // ---------- Grok 翻譯：X 沒附譯文、但說可以翻的貼文（2026-12-09 使用者要的） ----------
   // 用 X 的「翻譯貼文」按鈕同一個 API（hook.js 的 translate；不帶 x-client-transaction-id，2026-12-09 試過 X 接受）。
   // 只翻畫出來的卡片（一頁 10／30 則、貼文頁的回覆），一次 2 個；翻好的存起來（xTrCache，最多 TR_KEEP 則），不重複要。
@@ -498,114 +491,6 @@
       else text.after(b);
     }
   }
-
-  // ---------- 圖片、影片、連結的預覽小視窗：滑鼠停在小圖示上 ----------
-  // 內容 pv = { items: [{ img, w, h, video }], card: { img, title, domain, w, h } }。影片靜音自動播放、重複播；
-  // 沒有 mp4 網址的（X 自己清單裡的影片是 blob:）只放封面加 ▶。小視窗不接滑鼠（pointer-events: none），移開就關。
-  // Doomn't 的卡片：小圖示的 span 上有 xcPv；X 自己的清單（回覆、通知）：User-Name 的 ::after，從藏起來的那幾塊拿網址（mediaPv）
-  const PV_DELAY_MS = 200;
-  let pvEl = null;
-  let pvAnchor = null;
-  let pvTimer = 0;
-  function pvMedia(it) {
-    if (it.video) {
-      const v = document.createElement("video");
-      v.muted = true;
-      v.autoplay = true;
-      v.loop = true;
-      v.playsInline = true;
-      v.preload = "auto";
-      if (it.img) v.poster = it.img;
-      v.src = it.video;
-      return v;
-    }
-    const img = el("img");
-    img.alt = "";
-    img.decoding = "async";
-    // X 的圖片：?name=small 是 680px 寬的版本（原本的網址沒有參數時才加）
-    img.src = /\/media\//.test(it.img) && !it.img.includes("?") ? it.img + "?name=small" : it.img;
-    return img;
-  }
-  function buildPreview(pv) {
-    const box = el("div");
-    box.id = "xc-preview";
-    const items = (pv.items || []).slice(0, 4);
-    if (items.length) {
-      const grid = el("div", "xc-pv-grid");
-      grid.dataset.n = String(items.length);
-      for (const it of items) {
-        const cell = el("div", "xc-pv-cell");
-        if (items.length === 1 && it.w && it.h) cell.style.aspectRatio = String(Math.min(2, Math.max(0.6, it.w / it.h)));
-        cell.appendChild(pvMedia(it));
-        if (it.poster) cell.appendChild(el("span", "xc-pv-play", "▶"));
-        grid.appendChild(cell);
-      }
-      box.appendChild(grid);
-    } else if (pv.card) {
-      const c = pv.card;
-      if (c.img) {
-        const cell = el("div", "xc-pv-cell");
-        cell.style.aspectRatio = c.w && c.h ? String(Math.min(2, Math.max(0.6, c.w / c.h))) : "1.91";
-        cell.appendChild(pvMedia({ img: c.img }));
-        box.appendChild(cell);
-      }
-      if (c.title) box.appendChild(el("div", "xc-pv-title", c.title));
-      if (c.domain) box.appendChild(el("div", "xc-pv-domain", c.domain));
-    }
-    return box.firstChild ? box : null;
-  }
-  function hidePreview() {
-    clearTimeout(pvTimer);
-    pvAnchor = null;
-    if (pvEl) pvEl.remove();
-    pvEl = null;
-  }
-  // rect = 小圖示的位置（X 清單的 ::after 沒有元素，所以傳位置）
-  function showPreview(anchor, pv, rect) {
-    if (pvAnchor === anchor) return;
-    hidePreview();
-    pvAnchor = anchor;
-    pvTimer = setTimeout(() => {
-      if (pvAnchor !== anchor || !anchor.isConnected) return;
-      doomntStat("preview");
-      const box = buildPreview(pv);
-      if (!box) return;
-      pvEl = box;
-      document.body.appendChild(box);
-      // 放在小圖示下面，下面放不下就放上面；左右不超出視窗
-      const w = box.offsetWidth;
-      const h = box.offsetHeight;
-      const gap = 8;
-      let top = rect.bottom + gap;
-      if (top + h > innerHeight - gap && rect.top - gap - h > gap) top = rect.top - gap - h;
-      const left = Math.max(gap, Math.min(rect.left, innerWidth - w - gap));
-      box.style.top = Math.max(gap, top) + "px";
-      box.style.left = left + "px";
-    }, PV_DELAY_MS);
-  }
-  // X 自己的清單：User-Name 最後面的 ::after 是小圖示（[data-xc-emoji]），滑鼠超過最後一個子元素的右邊就算停在上面
-  document.addEventListener(
-    "mousemove",
-    (e) => {
-      const line = e.target.closest && e.target.closest("[data-xc-emoji]");
-      if (!line) {
-        if (pvAnchor && pvAnchor.hasAttribute && pvAnchor.hasAttribute("data-xc-emoji")) hidePreview();
-        return;
-      }
-      const last = line.lastElementChild;
-      const lr = line.getBoundingClientRect();
-      const x0 = last ? last.getBoundingClientRect().right : lr.left;
-      if (e.clientX < x0) {
-        if (pvAnchor === line) hidePreview();
-        return;
-      }
-      if (pvAnchor === line) return;
-      const pv = mediaPv(emojiBoxes.get(line) || []);
-      if (pv) showPreview(line, pv, { left: x0, right: lr.right, top: lr.top, bottom: lr.bottom });
-    },
-    true,
-  );
-  window.addEventListener("scroll", () => pvEl && hidePreview(), { passive: true });
 
   // ---------- 哪些地方的清單要分頁 ----------
   // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。/帳號/media 的影片清單也分頁；照片是格狀，沒有貼文 ID，自然不分頁
@@ -1167,8 +1052,9 @@
   }
 
   // ---------- X 其他的清單（回覆、通知等）不顯示圖片、影片、連結預覽圖（點進貼文才看得到） ----------
-  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖都藏起來，作者那一行的時間後面加小標籤（img vid link）。
-  // 例外：貼文頁上那則貼文本身（ID 跟網址一樣）照常顯示，包含它引用的貼文的圖。
+  // 每一則貼文（article）裡的圖片、影片、GIF、連結卡片的大圖都藏起來，也不提示有圖：看到有圖就會想「要不要看」，選來選去很累
+  // （使用者 2026-12-10 決定，3.6.0；以前有 img vid 小標籤和預覽）。完全沒有文字的貼文看起來會是空的，才在時間後面寫淡淡的「圖片」。
+  // 例外：貼文頁上那則貼文本身（ID 跟網址一樣）等 5 秒才顯示（holdMedia），包含它引用的貼文的圖。
   // 找要藏的範圍：從圖片元素往上爬，爬到「再上一層就會包含文字、作者、按鈕列或引用的貼文」為止。
   // 小的連結卡片（左邊小圖、右邊文字）只藏小圖；大的連結卡片標題疊在圖上，整張藏起來（link）。
   // 2026-12-01 量的：照片 [data-testid="tweetPhoto"]、影片 videoComponent／videoPlayer、連結卡片 card.wrapper（大圖 card.layoutLarge.media、小圖 card.layoutSmall.media）。
@@ -1191,9 +1077,9 @@
       (ph) => !ph.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"], video'),
     ).length;
     const parts = [];
-    if (photos) parts.push(EMOJI_PHOTO + (photos > 1 ? "×" + photos : ""));
-    if (video) parts.push(EMOJI_VIDEO);
-    return parts.length ? parts : [EMOJI_PHOTO];
+    if (photos) parts.push("xImage");
+    if (video) parts.push("xVideo");
+    return parts.length ? parts : ["xImage"];
   }
   // 這一塊屬於哪一行作者：在引用的貼文（div[role="link"]）裡就是引用的那一行，不然是貼文自己的
   function nameLineOf(box, art) {
@@ -1201,36 +1087,11 @@
     if (quote && art.contains(quote)) return quote.querySelector('[data-testid="User-Name"]');
     return own(art, '[data-testid="User-Name"]')[0] || null;
   }
-  // X 自己清單的預覽：User-Name → 藏起來的那幾塊（hideMedia 記下），從裡面拿圖片和影片的網址
-  const emojiBoxes = new WeakMap();
-  function videoItem(v) {
-    const img = pbsUrl(v.getAttribute("poster") || "");
-    const video = vidUrl(v.getAttribute("src") || ""); // GIF 是 mp4 網址；一般影片是 blob:（X 自己的播放器），只能放封面
-    return video ? { img, video } : img ? { img, poster: true } : null;
-  }
-  function mediaPv(boxes) {
-    const items = [];
-    let card = null;
-    for (const box of boxes) {
-      if (!box.isConnected) continue;
-      const cw = box.closest('[data-testid="card.wrapper"]') || (box.matches('[data-testid="card.wrapper"]') ? box : null);
-      if (cw) {
-        const v = cw.querySelector("video");
-        const img = cw.querySelector('img[src^="https://pbs.twimg.com/"]');
-        if (v) items.push(videoItem(v));
-        else if (img && !card) card = { img: img.src };
-        continue;
-      }
-      const photos = box.querySelectorAll('[data-testid="tweetPhoto"]');
-      for (const ph of photos) {
-        const v = ph.querySelector("video");
-        const img = ph.querySelector('img[src^="https://pbs.twimg.com/"]');
-        items.push(v ? videoItem(v) : img ? { img: img.src } : null);
-      }
-      if (!photos.length) for (const v of box.querySelectorAll("video")) items.push(videoItem(v));
-    }
-    const ok = items.filter(Boolean);
-    return ok.length ? { items: ok } : card ? { card } : null;
+  // 那則貼文（或引用的貼文）有沒有文字
+  function hasText(box, art) {
+    const quote = box.closest('div[role="link"]');
+    if (quote && art.contains(quote)) return !!quote.querySelector('[data-testid="tweetText"]');
+    return !!own(art, '[data-testid="tweetText"]').length;
   }
   function scanArticle(art, add) {
     for (const card of art.querySelectorAll('[data-testid="card.wrapper"]')) {
@@ -1239,8 +1100,8 @@
         add(small, []); // 小卡片：只藏左邊的小圖（標題本來就在旁邊），不加圖示
         continue;
       }
-      if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) add(card, [EMOJI_VIDEO]);
-      else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, [EMOJI_LINK]);
+      if (card.querySelector('[data-testid="videoComponent"], [data-testid="videoPlayer"]')) add(card, ["xVideo"]);
+      else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, ["xLink"]);
     }
     const seen = new Set();
     // 貼文剛放進頁面時圖片、影片只是空框（padding-bottom: 66.9% 撐出高度，還沒有 tweetPhoto 等標記），X 這時就量高度，所以也要藏
@@ -1254,6 +1115,53 @@
     }
   }
   const focalId = () => (isPostPage() ? (pageUrl().pathname.match(/\/status\/(\d+)/) || [])[1] : null);
+  const mediaLabel = (list) => [...new Set(list)].map((k) => t(k)).join(" ");
+  // ---------- 點進貼文：圖片、影片等 5 秒才出來（使用者 2026-12-10 決定，3.6.0） ----------
+  // 位置和大小照留（畫面不跳），上面一條橘線由上往下劃，劃完才顯示（style.css 的 [data-xc-hold]）。離開就取消；10 分鐘內看過的不用等
+  const HOLD_MS = 5000;
+  const HOLD_SEEN_MS = 10 * 60 * 1000;
+  const holdSeen = new Map(); // 貼文 ID → 什麼時候等完的
+  let hold = null; // { id, start, timer, done }
+  function holdMedia(art, id) {
+    if (!art.hasAttribute("data-xc-focal")) art.setAttribute("data-xc-focal", ""); // x/hook.js：裡面的影片不自動播放
+    if (!hold || hold.id !== id) {
+      dropHold();
+      hold = { id, start: 0, timer: 0, done: Date.now() - (holdSeen.get(id) || 0) < HOLD_SEEN_MS };
+    }
+    const h = hold;
+    if (h.done) return;
+    scanArticle(art, (box) => {
+      if (!h.timer) {
+        doomntStat("imgWait");
+        h.start = Date.now();
+        h.timer = setTimeout(() => {
+          h.done = true;
+          holdSeen.set(id, Date.now());
+          doomntStat("imgShown");
+          endHold();
+        }, HOLD_MS);
+      }
+      if (box.hasAttribute("data-xc-hold")) return;
+      box.setAttribute("data-xc-hold", "");
+      box.style.setProperty("--xc-hold", h.start - Date.now() + "ms"); // 晚一點才出現的圖，線從同樣的進度開始
+    });
+  }
+  function endHold() {
+    for (const b of document.querySelectorAll("[data-xc-hold]")) {
+      b.removeAttribute("data-xc-hold");
+      b.style.removeProperty("--xc-hold");
+    }
+  }
+  // 離開那則貼文了
+  function dropHold() {
+    if (!hold || hold.id === focalId()) return;
+    if (hold.timer && !hold.done) {
+      clearTimeout(hold.timer);
+      doomntStat("imgLeave");
+    }
+    hold = null;
+    endHold();
+  }
   // 新加進頁面的貼文：在 MutationObserver 裡馬上藏（瀏覽器畫出來之前），不然貼文會先帶著圖片畫出來再變矮、畫面跳（2026-12-02 量到）
   function hideMediaNow(records) {
     const arts = new Set();
@@ -1284,20 +1192,18 @@
     if (dead || !arts.size) return;
     const focal = focalId();
     for (const art of arts) {
-      if (focal && postId(art) === focal) continue;
+      if (focal && postId(art) === focal) {
+        holdMedia(art, focal);
+        continue;
+      }
       const lines = new Map();
-      const lineBoxes = new Map();
       scanArticle(art, (box, list) => {
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
-        const line = list.length && nameLineOf(box, art);
-        if (line) {
-          lines.set(line, (lines.get(line) || []).concat(list));
-          lineBoxes.set(line, (lineBoxes.get(line) || []).concat([box]));
-        }
+        const line = list.length && !hasText(box, art) && nameLineOf(box, art);
+        if (line) lines.set(line, (lines.get(line) || []).concat(list));
       });
-      for (const [line, boxes] of lineBoxes) emojiBoxes.set(line, boxes);
       for (const [line, list] of lines) {
-        const v = list.join(" ");
+        const v = mediaLabel(list);
         if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
       }
     }
@@ -1306,25 +1212,23 @@
   function hideMedia() {
     const focal = focalId();
     const boxes = new Set();
-    const emojis = new Map(); // User-Name → [圖示, …]
-    const lineBoxes = new Map(); // User-Name → 藏起來的那幾塊（預覽小視窗用）
+    const emojis = new Map(); // User-Name → [xImage／xVideo／xLink, …]
     for (const art of document.querySelectorAll('article[data-testid="tweet"]')) {
-      if (focal && postId(art) === focal) continue;
+      if (focal && postId(art) === focal) {
+        holdMedia(art, focal);
+        continue;
+      }
       scanArticle(art, (box, list) => {
         boxes.add(box);
         if (!box.hasAttribute("data-xc-media")) box.setAttribute("data-xc-media", "");
-        const line = list.length && nameLineOf(box, art);
-        if (line) {
-          emojis.set(line, (emojis.get(line) || []).concat(list));
-          lineBoxes.set(line, (lineBoxes.get(line) || []).concat([box]));
-        }
+        const line = list.length && !hasText(box, art) && nameLineOf(box, art);
+        if (line) emojis.set(line, (emojis.get(line) || []).concat(list));
       });
     }
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
     for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
-    for (const [line, boxes] of lineBoxes) emojiBoxes.set(line, boxes);
     for (const [line, list] of emojis) {
-      const v = list.join(" ");
+      const v = mediaLabel(list);
       if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
     }
   }
@@ -1536,7 +1440,7 @@
   let lastSurface = null;
   function update() {
     if (dead) return;
-    if (pvAnchor && !pvAnchor.isConnected) hidePreview(); // 小圖示被換掉了（換頁、重畫）：預覽一起關
+    dropHold();
     if (leaveAlgoPage()) return;
     const home = isHome();
     const surf = (surface = home ? currentTab() : null);

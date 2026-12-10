@@ -19,10 +19,9 @@ html.doomnt-gray .igc-tile > img,
 html.doomnt-gray div[style*="padding-bottom"] > img,
 html.doomnt-gray img[data-doomnt-gray],
 
-/* X：貼文文字、圖片、連結預覽、大圖檢視、Doomn't 的預覽小視窗 */
+/* X：貼文文字、圖片、連結預覽、大圖檢視 */
 html.doomnt-gray [data-testid="tweetText"],
 html.doomnt-gray :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="card.wrapper"], [data-testid="article-cover-image"], [data-testid="swipe-to-dismiss"]) :is(img, [style*="background-image"]),
-html.doomnt-gray a:is([href*="/photo/"], [href*="/video/"]):not([data-testid^="UserAvatar"] *) :is(img, [style*="background-image"]),
-html.doomnt-gray #xc-preview img {
+html.doomnt-gray a:is([href*="/photo/"], [href*="/video/"]):not([data-testid^="UserAvatar"] *) :is(img, [style*="background-image"]) {
   filter: grayscale(1) !important;
 }
