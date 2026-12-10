@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "permissions": [
@@ -35,6 +35,8 @@
         "common/gray.css"
       ],
       "js": [
+        "common/baseline.js",
+        "common/stats.js",
         "common/gray.js",
         "common/i18n.js",
         "common/nextwait.js",
@@ -53,6 +55,8 @@
         "common/gray.css"
       ],
       "js": [
+        "common/baseline.js",
+        "common/stats.js",
         "common/gray.js",
         "common/i18n.js",
         "common/nextwait.js",
@@ -83,6 +87,8 @@
         "common/gray.css"
       ],
       "js": [
+        "common/baseline.js",
+        "common/stats.js",
         "common/gray.js",
         "common/i18n.js",
         "x/s2t.js",

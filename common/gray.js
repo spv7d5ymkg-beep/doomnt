@@ -3,6 +3,7 @@
 // chrome.storage 是非同步的，等它回來頁面可能已經先用彩色畫了一格；
 // 所以把上次的狀態另外記在這個網站自己的 localStorage，一開始先照它套用，讀到真正的設定後再修正。
 (function () {
+  if (doomntOff) return; // 對照期：功能關掉（common/baseline.js）
   const host = location.hostname;
   const key = /(^|\.)youtube\.com$/.test(host)
     ? "grayYoutube"

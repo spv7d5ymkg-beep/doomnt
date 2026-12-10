@@ -1,3 +1,12 @@
+/* :where(html:not(.doomnt-off)) 開頭的規則：對照期（common/baseline.js）時不套用，不影響優先順序。靠 Doomn't 自己的 class／屬性的規則不用加（那時沒有 JS，本來就不會套用） */
+@font-face {
+  font-family: "Doomnt Twemoji";
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/TwemojiMozilla.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+200D, U+203C, U+2049, U+20E3, U+2194-2199, U+21A9-21AA, U+231A-231B, U+2328, U+23CF, U+23E9-23F3,
+    U+23F8-23FA, U+24C2, U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935, U+2B05-2B07, U+2B1B-2B1C,
+    U+2B50, U+2B55, U+3030, U+303D, U+3297, U+3299, U+FE0F, U+1F000-1FAFF, U+E0020-E007F;
+}
 /* X（x.com）：class 由 x/content.js 加在 <html> 上
    xc-home：在 /home；xc-wide：右欄拿掉；xc-noalgo：關掉演算法推薦
    顏色：--xc-fg、--xc-bg 是 X 目前主題的前景、背景色（content.js 從 <body> 讀來），灰色 rgb(113,118,123) 是 X 自己的次要文字色；
@@ -16,11 +25,14 @@
   visibility: hidden !important;
 }
 /* X 浮在上面的新貼文藍色按鈕：不顯示。代替它的是清單上面固定的一列（content.js 的 drawNew），高度固定，貼文才不會被推動 */
-[role="status"]:has([data-testid="pillLabel"]) {
+:where(html:not(.doomnt-off)) [role="status"]:has([data-testid="pillLabel"]) {
   display: none !important;
 }
 #xc-new {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   width: 100%;
   height: 48px;
   padding: 0 16px;
@@ -28,18 +40,69 @@
   border-bottom: 1px solid rgb(56, 68, 77);
   background: transparent;
   text-align: center;
-  color: rgb(29, 155, 240);
+  color: var(--xc-fg, #fff);
   font-family: inherit;
   font-size: 15px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-#xc-new:hover:not(:disabled) {
+#xc-new:focus-visible {
+  outline: 2px solid #ff4f1a;
+  outline-offset: -3px;
+}
+#xc-new:hover:not([aria-disabled="true"]) {
   background: rgba(29, 155, 240, 0.1);
 }
-#xc-new:disabled {
+#xc-new[aria-disabled="true"] {
   color: rgb(136, 153, 166);
+  font-weight: 400;
   cursor: default;
+}
+/* 三條貼文和劃過去的橘線；可以按的時候三條全亮、沒有線 */
+#xc-new > [aria-hidden] {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 26px;
+}
+#xc-new b {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 6px;
+  border-radius: 2px;
+  background: currentColor;
+}
+#xc-new b:nth-child(2) {
+  top: 10px;
+}
+#xc-new b:nth-child(3) {
+  top: 20px;
+}
+#xc-new[aria-disabled="true"] b {
+  background: var(--xc-fg, #fff);
+}
+#xc-new[aria-disabled="true"] b:nth-child(2) {
+  opacity: 0.5;
+}
+#xc-new[aria-disabled="true"] b:nth-child(3) {
+  opacity: 0.2;
+}
+#xc-new[aria-disabled="true"]:not([data-xc-cooling]) b {
+  opacity: 0.3;
+}
+#xc-new i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--xc-p, 0) * 23px);
+  height: 3px;
+  border-radius: 2px;
+  background: #ff4f1a;
+}
+#xc-new:not([data-xc-cooling]) i {
+  display: none;
 }
 /* 關掉演算法推薦：首頁還停在「為你推薦」、正要換到「追蹤中」時，清單先不顯示 */
 html.xc-noalgo.xc-foryou [data-testid="primaryColumn"] section {
@@ -249,14 +312,6 @@ html.xc-wide [data-xc-wide] {
 /* Twemoji：Mozilla 打包的 Twemoji 字型（fonts/TwemojiMozilla.ttf，CC-BY 4.0，見 fonts/LICENSE.md）。
    unicode-range 只包含表情符號會用到的字元，一般文字、數字、©®™ 照樣用原本的字型；
    所以把它放在字型清單最前面，只有表情符號會用到它 */
-@font-face {
-  font-family: "Doomnt Twemoji";
-  src: url("chrome-extension://__MSG_@@extension_id__/fonts/TwemojiMozilla.ttf") format("truetype");
-  font-display: swap;
-  unicode-range: U+200D, U+203C, U+2049, U+20E3, U+2194-2199, U+21A9-21AA, U+231A-231B, U+2328, U+23CF, U+23E9-23F3,
-    U+23F8-23FA, U+24C2, U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935, U+2B05-2B07, U+2B1B-2B1C,
-    U+2B50, U+2B55, U+3030, U+303D, U+3297, U+3299, U+FE0F, U+1F000-1FAFF, U+E0020-E007F;
-}
 /* 字型換回 Helvetica Neue（中文字由系統字型補上）。X 的字型寫在很多條 class 規則上，所以直接蓋掉所有元素的 font-family
    （X 的圖示是 SVG，不受影響） */
 html.xc-classic body,

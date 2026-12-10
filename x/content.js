@@ -14,6 +14,7 @@
 //     所以只認「在 /status/ 連結裡、而且不在 div[role="link"] 裡」的 <time>。
 //   - 新聞故事頁：/i/trending/<id>。容器的子元素依序是：上方工具列、摘要、nav（熱門／最新分頁）、貼文清單。
 (function () {
+  if (doomntOff) return; // 對照期：功能關掉（common/baseline.js）
   const { t } = doomntI18n; // 介面語言（common/i18n.js）
 
   // ---------- 可調整的數值 ----------
@@ -873,15 +874,18 @@
   function askNext() {
     if (nextWait) {
       clearNextWait();
+      doomntStat("nextCancel");
       syncPages();
       return;
     }
+    doomntStat("nextAsk");
     const w = (nextWait = { v: shown, page: shown.page, until: Date.now() + NEXT_WAIT_S * 1000 });
     w.timer = setInterval(() => {
       if (nextWait !== w) return;
       if (shown !== w.v || w.v.page !== w.page) return clearNextWait();
       if (Date.now() >= w.until) {
         clearNextWait();
+        doomntStat("next");
         goPage(1);
       } else syncPages();
     }, 200);
@@ -942,6 +946,7 @@
     return Math.max(0, at + COOL_MS - Date.now());
   }
   function refreshed() {
+    doomntStat("news");
     openedAt = Date.now();
     try {
       localStorage.setItem(COOL_KEY, String(openedAt));
@@ -968,7 +973,15 @@
       newBar = el("button");
       newBar.id = "xc-new";
       newBar.type = "button";
-      newBar.addEventListener("click", () => newPostButton()?.click());
+      // Doomn't 圖示：三條貼文，橘線在 5 分鐘裡由上往下劃過（使用者 2026-12-10 選的 A）
+      const icon = el("span");
+      icon.setAttribute("aria-hidden", "true");
+      for (const k of ["b", "b", "b", "i"]) icon.appendChild(el(k));
+      newBar.append(icon, el("span"));
+      newBar.addEventListener("click", () => {
+        if (newBar.getAttribute("aria-disabled") !== "true") newPostButton()?.click();
+        else if (coolLeft()) doomntStat("cool");
+      });
       setInterval(() => {
         if (!dead && newBar.isConnected && shown) drawNew(shown, newBar.nextElementSibling);
       }, 500);
@@ -980,10 +993,15 @@
     else if (window.scrollY < 300) v.news = "";
     const left = Math.ceil(coolLeft() / 1000);
     const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-    const text = v.news ? v.news + (left ? " · " + time : "") : left ? t("xNewIn", { t: time }) : t("xNewNone");
-    if (newBar.textContent !== text) newBar.textContent = text;
+    const count = (v.news || "").match(/\d+/);
+    const text = v.news ? (!left ? v.news : count ? t("xNewWait", { n: count[0], t: time }) : t("xNewIn", { t: time })) : left ? t("xNewIn", { t: time }) : t("xNewNone");
+    const label = newBar.lastElementChild;
+    if (label.textContent !== text) label.textContent = text;
+    const p = String(Math.round((1 - coolLeft() / COOL_MS) * 1000) / 1000);
+    if (newBar.style.getPropertyValue("--xc-p") !== p) newBar.style.setProperty("--xc-p", p);
+    newBar.toggleAttribute("data-xc-cooling", !!left);
     const off = !!left || !v.news;
-    if (newBar.disabled !== off) newBar.disabled = off;
+    if (newBar.getAttribute("aria-disabled") !== String(off)) newBar.setAttribute("aria-disabled", String(off)); // 不用 disabled：按了還是要記一次（doomntStat）
   }
   document.addEventListener(
     "click",
@@ -1003,6 +1021,7 @@
       }
       e.preventDefault();
       e.stopImmediatePropagation();
+      doomntStat("cool");
       if (again) goPage(-shown.page); // 回到第 1 頁最上面，只是不載入新的
     },
     true,
@@ -1010,7 +1029,10 @@
   // 「.」：第 2 頁以後或冷卻中就擋下（鍵盤快速鍵那裡叫）
   function coolKey(key) {
     if (key !== "." || !shown) return false;
-    if (shown.page > 0 || coolLeft()) return true;
+    if (shown.page > 0 || coolLeft()) {
+      if (coolLeft()) doomntStat("cool");
+      return true;
+    }
     refreshed();
     return false;
   }

@@ -16,16 +16,19 @@ var doomntNextWait = (() => {
   function toggle(tag, onTick, onDone) {
     if (w && w.tag === tag) {
       cancel();
+      doomntStat("nextCancel");
       onTick();
       return;
     }
     cancel();
+    doomntStat("nextAsk");
     const me = { tag, until: Date.now() + SECONDS * 1000 };
     w = me;
     me.timer = setInterval(() => {
       if (w !== me) return;
       if (Date.now() >= me.until) {
         cancel();
+        doomntStat("next");
         onDone();
       } else onTick();
     }, 200);

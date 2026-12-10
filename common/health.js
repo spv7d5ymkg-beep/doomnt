@@ -7,6 +7,7 @@
 // - 只看 DOM，不碰各網站 content script 的內部狀態，所以那些腳本壞掉時這裡照樣能回報。
 // - 資料只存在這台電腦上。
 (function () {
+  if (doomntOff) return; // 對照期：功能關掉（common/baseline.js）
   const host = location.hostname;
   const site = /(^|\.)youtube\.com$/.test(host)
     ? "youtube"

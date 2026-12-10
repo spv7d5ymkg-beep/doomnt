@@ -52,6 +52,8 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram. It hid
 - Click the Doomn't icon in the toolbar: the top shows how long you spent on YouTube, Instagram and X today, how many times you opened each, whether that is more or less than yesterday, and a bar chart of the last 7 days
 - Time only counts while the tab is in front and the window is focused; coming back after more than 30 seconds counts as a new open
 - The data stays on your computer, is never sent anywhere, and only the last 8 days are kept
+- Export under "Data for analysis" saves more detailed daily numbers to a file (length of each visit, how far you scrolled, how often paging and countdowns were used; never what you looked at). These also stay on your computer, and are kept
+- Baseline turns every Doomn't feature off for 7 days and only measures time, to compare with normal use; you can stop it early
 
 ## Greyscale
 
