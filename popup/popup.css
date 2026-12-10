@@ -383,3 +383,54 @@ select:focus-visible {
 .row[hidden] {
   display: none;
 }
+
+/* X 的鍵盤快速鍵清單（common/i18n.js 的 xKeyList） */
+.group-body .keys-group {
+  border-top: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.group-body .keys-group summary {
+  padding: 10px 0;
+}
+.group-body .keys-group summary .title {
+  font-weight: 500;
+}
+.site-group[open] .keys-group:not([open]) summary::after {
+  transform: rotate(-45deg);
+}
+.dx-keys h3 {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.dx-keys dl {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 6px 8px;
+  align-items: center;
+  margin: 0;
+  font-size: 13px;
+}
+.dx-keys dt {
+  display: flex;
+  gap: 4px;
+  color: var(--muted);
+}
+.dx-keys dd {
+  margin: 0;
+}
+.dx-keys kbd {
+  min-width: 20px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text);
+}
+.keys-group .desc {
+  margin: 10px 0 4px;
+}

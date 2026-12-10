@@ -709,3 +709,76 @@ article[data-xc-sel] {
   outline-offset: -2px;
   border-radius: 16px;
 }
+
+/* 快速鍵清單（content.js 的 kHelpOpen，按 ?） */
+#xc-keys {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.xc-keys {
+  box-sizing: border-box;
+  width: min(620px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 26px;
+  border: 1px solid rgba(113, 118, 123, 0.35);
+  border-radius: 16px;
+  background: var(--xc-bg, #000);
+  color: var(--xc-fg, #e7e9ea);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang TC", sans-serif;
+  outline: none;
+}
+.xc-keys h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+.xc-keys h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgb(113, 118, 123);
+}
+.xc-keys .dx-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px 32px;
+}
+.xc-keys dl {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 7px 10px;
+  align-items: center;
+  margin: 0;
+}
+.xc-keys dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: rgb(113, 118, 123);
+}
+.xc-keys dd {
+  margin: 0;
+}
+.xc-keys kbd {
+  min-width: 22px;
+  padding: 1px 6px;
+  box-sizing: border-box;
+  border: 1px solid rgba(113, 118, 123, 0.5);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  color: var(--xc-fg, #e7e9ea);
+}
+.xc-keys p {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: rgb(113, 118, 123);
+}

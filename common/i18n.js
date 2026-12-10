@@ -53,6 +53,10 @@ var doomntI18n = (() => {
       xFeedFailed: "載入失敗，稍後再試",
       xFeedEmpty: "沒有貼文",
       xFeedNewest: "顯示最新貼文",
+      xKeysTitle: "鍵盤快速鍵",
+      xKeysPost: "貼文",
+      xKeysGo: "前往",
+      xKeysVimium: "有裝 Vimium 的話，先按 i",
       xLastRead: "上次看到這裡",
       xRetry: "再試一次",
       xExpand: "展開",
@@ -145,6 +149,10 @@ var doomntI18n = (() => {
       xFeedFailed: "Couldn't load posts. Try again later.",
       xFeedEmpty: "No posts",
       xFeedNewest: "Show latest posts",
+      xKeysTitle: "Keyboard shortcuts",
+      xKeysPost: "Posts",
+      xKeysGo: "Go to",
+      xKeysVimium: "With Vimium, press i first",
       xLastRead: "You read up to here",
       xRetry: "Try again",
       xExpand: "Show more",
@@ -191,6 +199,37 @@ var doomntI18n = (() => {
       weekdays: "SMTWTFS",
     },
   };
+  // X 的鍵盤快速鍵清單：X 頁面按 ? 的小視窗（x/content.js）和彈出視窗共用。
+  // 每列 [按鍵, 中文, 英文]；按鍵用空白分開，「/」是「或」，其餘照順序按
+  const X_KEYS = [
+    ["xKeysPost", [
+      ["j / k", "下一則／上一則", "Next / previous post"],
+      ["Enter", "打開貼文", "Open post"],
+      ["h", "上一頁", "Go back"],
+      [".", "最新貼文（回第 1 頁）", "Newest posts (page 1)"],
+      ["o", "放大圖片", "Expand photo"],
+      ["l", "按讚", "Like"],
+      ["b", "書籤", "Bookmark"],
+      ["r", "回覆", "Reply"],
+      ["t", "轉推", "Repost"],
+      ["s", "分享", "Share"],
+      ["u / x", "靜音、封鎖選單", "Mute / block menu"],
+    ]],
+    ["xKeysGo", [
+      ["n", "發新貼文", "New post"],
+      ["/", "搜尋", "Search"],
+      ["g h", "首頁", "Home"],
+      ["g e", "探索", "Explore"],
+      ["g n", "通知", "Notifications"],
+      ["g m", "私訊", "Chat"],
+      ["g p", "個人頁", "Profile"],
+      ["g b", "書籤清單", "Bookmarks"],
+      ["g l", "喜歡的內容", "Likes"],
+      ["g i", "列表", "Lists"],
+      ["g s", "設定", "Settings"],
+      ["?", "這個清單", "This list"],
+    ]],
+  ];
   const browserLang = /^zh/i.test(navigator.language) ? "zh" : "en";
   let lang = browserLang;
   const listeners = [];
@@ -227,6 +266,29 @@ var doomntI18n = (() => {
       if (s === undefined) s = STRINGS.zh[key] || key;
       if (vars) for (const k in vars) s = s.replace("{" + k + "}", vars[k]);
       return s;
+    },
+    // 畫快速鍵清單：<div class="dx-keys"> 兩組，每組一個標題和一個 <dl>
+    xKeyList() {
+      const mk = (tag, cls, text) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text) e.textContent = text;
+        return e;
+      };
+      const box = mk("div", "dx-keys");
+      for (const [title, rows] of X_KEYS) {
+        const group = mk("div", "dx-keys-group");
+        const dl = mk("dl");
+        for (const [keys, zh, en] of rows) {
+          const dt = mk("dt");
+          const parts = keys.split(" ");
+          for (const k of parts) dt.appendChild(k === "/" && parts.length > 1 ? mk("span", "", "/") : mk("kbd", "", k));
+          dl.append(dt, mk("dd", "", lang === "zh" ? zh : en));
+        }
+        group.append(mk("h3", "", this.t(title)), dl);
+        box.appendChild(group);
+      }
+      return box;
     },
     onChange(f) {
       listeners.push(f);

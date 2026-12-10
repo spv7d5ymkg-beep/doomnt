@@ -29,6 +29,7 @@ function applyLang(lang) {
   for (const el of document.querySelectorAll("[data-i18n]")) {
     el.textContent = doomntI18n.t(el.dataset.i18n);
   }
+  document.getElementById("xKeys").replaceChildren(doomntI18n.xKeyList());
 }
 // ---------- 使用統計（資料由 common/usage.js 記錄） ----------
 const SITES = [

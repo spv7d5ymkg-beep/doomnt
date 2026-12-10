@@ -479,5 +479,6 @@
   首頁上 X 的清單藏起來後連一個可見的 article 都沒有，所以 Doomn't 自己接這些鍵（content.js 的 kItems／kMove／kAct），其他鍵不碰。
 - `h` 是 Doomn't 加的上一頁（X 只有 g h）。圖片檢視（/photo/N，也是 aria-modal）開著時 h 可以關掉它；其他視窗、選單開著時不動作。
 - 貼文頁貼文本身的按鈕列：`reply, retweet, like, bookmark, （分享，沒有 data-testid）`；已按過是 `unlike`／`removeBookmark`／`unretweet`。
+- `?` 打開 Doomn't 的快速鍵清單（2.82.0），取代 X 的那張；清單內容在 common/i18n.js 的 X_KEYS，彈出視窗共用，改快速鍵時要一起改。
 - 測試：Vimium 攔走 j／k，按 i 之後它的提示框（iframe）又會擋住 Claude in Chrome（Cannot access a chrome-extension:// URL），
   所以是暫時拿掉 isTrusted 檢查、用模擬按鍵測的（測完已還原）。l、b 會真的按讚／存書籤，沒有實際按過，只確認按鈕找得到。

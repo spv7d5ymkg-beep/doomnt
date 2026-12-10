@@ -2809,19 +2809,64 @@
   }
   // 使用者自己按了別的地方：不要再替他按
   window.addEventListener("mousedown", kCancel, true);
+  // ---------- 快速鍵清單：按 ?（取代 X 自己的 ?，那張沒有 h） ----------
+  let kHelp = null;
+  let kHelpFocus = null;
+  function kHelpClose() {
+    if (!kHelp) return;
+    kHelp.remove();
+    kHelp = null;
+    if (kHelpFocus && kHelpFocus.isConnected && kHelpFocus !== document.body) kHelpFocus.focus({ preventScroll: true });
+    kHelpFocus = null;
+  }
+  function kHelpOpen() {
+    const box = el("div", "xc-keys");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", doomntI18n.t("xKeysTitle"));
+    box.tabIndex = -1;
+    const list = doomntI18n.xKeyList();
+    box.append(el("h2", "", doomntI18n.t("xKeysTitle")), list, el("p", "", doomntI18n.t("xKeysVimium")));
+    kHelp = el("div", "xc-own");
+    kHelp.id = "xc-keys";
+    kHelp.appendChild(box);
+    kHelp.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target === kHelp) kHelpClose();
+    });
+    kHelpFocus = document.activeElement;
+    document.body.appendChild(kHelp);
+    box.focus({ preventScroll: true });
+  }
   const K_TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]';
   let kPrefix = 0;
   window.addEventListener(
     "keydown",
     (e) => {
-      if (dead || !e.isTrusted || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (dead || !e.isTrusted || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.shiftKey && e.key !== "?") return;
       const tgt = e.composedPath()[0];
       if (tgt && tgt.closest && tgt.closest(K_TYPING)) return;
       const key = e.key;
+      // 快速鍵清單：開著時 ? 或 Esc 關掉；捲動的鍵留著捲清單；其他鍵關掉清單、照常動作
+      if (kHelp) {
+        if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End| |Shift|Tab)$/.test(key)) return;
+        kHelpClose();
+        if (key === "?" || key === "Escape") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
+      }
       const photo = /\/(photo|video)\/\d+/.test(location.pathname); // X 的圖片檢視也是 aria-modal，h 可以關掉它
       if (document.querySelector('[role="menu"]') || (document.querySelector('[aria-modal="true"]') && !(photo && key === "h"))) return;
       const afterPrefix = Date.now() - kPrefix < 1000;
       kPrefix = !afterPrefix && (key === "g" || key === "a") ? Date.now() : 0;
+      if (key === "?") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) kHelpOpen();
+        return;
+      }
       if (afterPrefix || kPrefix || !/^([hjkolrtbsux.]|Enter)$/.test(key)) return;
       // h：上一頁（X 的每一頁都可以）。首頁不動，才不會離開 X；新分頁直接開的沒有上一頁，就回首頁
       if (key === "h") {
@@ -2869,6 +2914,7 @@
   );
 
   doomntI18n.onChange(() => {
+    kHelpClose();
     feedSig = "";
     update();
   });
