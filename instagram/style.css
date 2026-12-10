@@ -1,4 +1,3 @@
-/* :where(html:not(.doomnt-off)) 開頭的規則：對照期（common/baseline.js）時不套用，不影響優先順序。靠 Doomn't 自己的 class／屬性的規則不用加（那時沒有 JS，本來就不會套用） */
 @keyframes igc-loader-bar {
   0%, 60%, 100% { opacity: 0.15; }
   30% { opacity: 1; }
@@ -8,16 +7,16 @@
   50% { transform: scaleX(0.82); }
 }
 /* Reels 按鈕與個人頁 Reels 分頁 */
-:where(html:not(.doomnt-off)) a[href="/reels/"],
-:where(html:not(.doomnt-off)) a[href$="/reels/"][role="tab"],
-:where(html:not(.doomnt-off)) div:has(> a[href="/reels/"]),
-:where(html:not(.doomnt-off)) li:has(> a[href="/reels/"]),
-:where(html:not(.doomnt-off)) span:has(> a[href="/reels/"]) {
+a[href="/reels/"],
+a[href$="/reels/"][role="tab"],
+div:has(> a[href="/reels/"]),
+li:has(> a[href="/reels/"]),
+span:has(> a[href="/reels/"]) {
   display: none !important;
 }
 
 /* 動態裡的影片：游標不再顯示成可點擊（點擊由 content.js 攔下） */
-:where(html:not(.doomnt-off)) a[href^="/reels/"] {
+a[href^="/reels/"] {
   cursor: default !important;
 }
 
@@ -102,7 +101,7 @@ html.__fb-dark-mode #igc-pager button:hover:not(:disabled) {
 
 /* Instagram 自己的載入畫面（中間的 Instagram 標誌和「from Meta」，固定蓋在整頁最上層）：
    完全不顯示。首頁有自己的載入動畫（#igc-loader），貼文頁的格狀版面用快取馬上畫出來，它只會擋在前面 */
-:where(html:not(.doomnt-off)) #splash-screen {
+#splash-screen {
   display: none !important;
 }
 
@@ -453,12 +452,12 @@ html.igc-stories-only #igc-stories {
 /* 貼文對話框左右兩邊的「上一篇／下一篇」箭頭（content.js 的 hidePostNav）。
    ._aaqf／._aaqg 是 Instagram 目前包著這兩個按鈕的元素，讓它們一出現就藏起來，不會先閃一下 */
 [data-igc-postnav],
-:where(html:not(.doomnt-off)) [role="dialog"] ._aaqf,
-:where(html:not(.doomnt-off)) [role="dialog"] ._aaqg {
+[role="dialog"] ._aaqf,
+[role="dialog"] ._aaqg {
   display: none !important;
 }
 
 /* 個人頁的「Reels」分頁：點了只會被導回首頁（content.js 的 REELS_BLOCK_RE），乾脆不顯示 */
-:where(html:not(.doomnt-off)) [role="tablist"] a[href$="/reels/"] {
+[role="tablist"] a[href$="/reels/"] {
   display: none !important;
 }

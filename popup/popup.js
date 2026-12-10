@@ -171,43 +171,20 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 doomntI18n.onChange(renderHealth);
 
-// ---------- 分析資料（common/stats.js 記錄）：匯出成檔案、對照期（common/baseline.js） ----------
+// ---------- 分析資料（common/stats.js 記錄）：匯出成檔案 ----------
 document.getElementById("export").addEventListener("click", () => {
   chrome.storage.local.get(null, (all) => {
     const days = {};
     for (const k of Object.keys(all).sort()) if (k.startsWith("stats:")) days[k.slice(6)] = all[k];
     const settings = {};
     for (const k of ["igSuggestHidden", "igDmHidden", "grayYoutube", "grayInstagram", "grayX", "xClassic", "xNoAlgo", "xHideDrawers", "xPageSize", "xKnownLangs"]) if (k in all) settings[k] = all[k];
-    const out = { version: chrome.runtime.getManifest().version, exported: new Date().toISOString(), baseline: all.baseline || null, settings, health: all.health || {}, current: all.statsCur || {}, days };
+    const out = { version: chrome.runtime.getManifest().version, exported: new Date().toISOString(), settings, health: all.health || {}, current: all.statsCur || {}, days };
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
     a.download = "doomnt-stats-" + dayKey(new Date()) + ".json";
     a.click();
   });
 });
-{
-  const DAY = 24 * 3600 * 1000;
-  const title = document.getElementById("baseTitle");
-  const btn = document.getElementById("baseBtn");
-  let base = null;
-  const on = () => !!base && base.until > Date.now();
-  const render = () => {
-    title.textContent = on() ? doomntI18n.t("baseOn", { n: Math.ceil((base.until - Date.now()) / DAY) }) : doomntI18n.t("baseTitle");
-    btn.textContent = doomntI18n.t(on() ? "baseStop" : "baseStart");
-  };
-  chrome.storage.local.get({ baseline: null }, (r) => {
-    base = r.baseline;
-    render();
-  });
-  btn.addEventListener("click", () => {
-    const now = Date.now();
-    base = on() ? { ...base, until: now } : { start: now, until: now + 7 * DAY };
-    chrome.storage.local.set({ baseline: base });
-    render();
-  });
-  doomntI18n.onChange(render);
-}
-
 // ---------- X ----------
 // X 看得懂的語言（xKnownLangs：X 的語言代碼陣列，中文是 zh-Hant／zh-Hans；還沒選過就是瀏覽器語言加英文）：其他語言的貼文用 Grok 翻譯（x/content.js 的 wantTr）
 {

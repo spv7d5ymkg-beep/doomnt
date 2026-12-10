@@ -14,7 +14,6 @@
 //     所以只認「在 /status/ 連結裡、而且不在 div[role="link"] 裡」的 <time>。
 //   - 新聞故事頁：/i/trending/<id>。容器的子元素依序是：上方工具列、摘要、nav（熱門／最新分頁）、貼文清單。
 (function () {
-  if (doomntOff) return; // 對照期：功能關掉（common/baseline.js）
   const { t } = doomntI18n; // 介面語言（common/i18n.js）
 
   // ---------- 可調整的數值 ----------
@@ -562,6 +561,7 @@
     pvAnchor = anchor;
     pvTimer = setTimeout(() => {
       if (pvAnchor !== anchor || !anchor.isConnected) return;
+      doomntStat("preview");
       const box = buildPreview(pv);
       if (!box) return;
       pvEl = box;

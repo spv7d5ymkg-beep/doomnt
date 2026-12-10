@@ -6,9 +6,6 @@
 (function () {
   if (window.__doomntXHook) return;
   window.__doomntXHook = true;
-  try {
-    if (+localStorage.getItem("doomntOff") > Date.now()) return; // 對照期（common/baseline.js）
-  } catch {}
 
   const P = XMLHttpRequest.prototype;
   const origOpen = P.open;

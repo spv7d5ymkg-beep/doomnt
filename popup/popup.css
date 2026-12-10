@@ -439,9 +439,6 @@ select:focus-visible {
 .sites {
   margin-bottom: 16px;
 }
-.data-row + .data-row {
-  margin-top: 8px;
-}
 .data-row {
   cursor: default;
 }

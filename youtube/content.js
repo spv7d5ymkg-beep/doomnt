@@ -1,5 +1,4 @@
 (function () {
-  if (doomntOff) return; // 對照期：功能關掉（common/baseline.js）
   const { t } = doomntI18n; // 介面語言（common/i18n.js）
   // 只在文字不同時才改：每次都改會觸發 MutationObserver，又跑一次檢查
   const setText = (el, s) => {

@@ -15,6 +15,6 @@ chrome.runtime.onInstalled.addListener(() => {
       set.health = health;
     }
     chrome.storage.local.set(set);
-    chrome.storage.local.remove(["fourchan", "grayFourchan"]);
+    chrome.storage.local.remove(["fourchan", "grayFourchan", "baseline"]);
   });
 });

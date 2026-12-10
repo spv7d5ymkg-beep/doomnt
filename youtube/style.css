@@ -1,42 +1,41 @@
-/* :where(html:not(.doomnt-off)) 開頭的規則：對照期（common/baseline.js）時不套用，不影響優先順序。靠 Doomn't 自己的 class／屬性的規則不用加（那時沒有 JS，本來就不會套用） */
 /* ========== Shorts ========== */
 
 /* 側邊欄（展開版與縮小版）的 Shorts 按鈕 */
-:where(html:not(.doomnt-off)) ytd-guide-entry-renderer:has(a[title="Shorts"]),
-:where(html:not(.doomnt-off)) ytd-guide-entry-renderer:has(a[href^="/shorts"]),
-:where(html:not(.doomnt-off)) ytd-mini-guide-entry-renderer[aria-label="Shorts"],
-:where(html:not(.doomnt-off)) ytd-mini-guide-entry-renderer:has(a[href^="/shorts"]),
+ytd-guide-entry-renderer:has(a[title="Shorts"]),
+ytd-guide-entry-renderer:has(a[href^="/shorts"]),
+ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+ytd-mini-guide-entry-renderer:has(a[href^="/shorts"]),
 
 /* 首頁、訂閱內容、搜尋、播放頁下方的 Shorts 區塊 */
-:where(html:not(.doomnt-off)) ytd-rich-shelf-renderer[is-shorts],
-:where(html:not(.doomnt-off)) ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
-:where(html:not(.doomnt-off)) ytd-reel-shelf-renderer,
+ytd-rich-shelf-renderer[is-shorts],
+ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+ytd-reel-shelf-renderer,
 /* 頻道首頁的 Shorts 區塊：連外框一起藏，否則會剩一條和上下區塊分隔線疊在一起的線 */
-:where(html:not(.doomnt-off)) ytd-item-section-renderer:has(> #contents > ytd-reel-shelf-renderer),
-:where(html:not(.doomnt-off)) grid-shelf-view-model,
-:where(html:not(.doomnt-off)) ytd-rich-section-renderer:has(grid-shelf-view-model),
+ytd-item-section-renderer:has(> #contents > ytd-reel-shelf-renderer),
+grid-shelf-view-model,
+ytd-rich-section-renderer:has(grid-shelf-view-model),
 
 /* 混在一般清單裡的單支 Shorts */
-:where(html:not(.doomnt-off)) ytd-rich-item-renderer:has(a[href^="/shorts/"]),
-:where(html:not(.doomnt-off)) ytd-video-renderer:has(a[href^="/shorts/"]),
-:where(html:not(.doomnt-off)) ytd-grid-video-renderer:has(a[href^="/shorts/"]),
-:where(html:not(.doomnt-off)) ytd-compact-video-renderer:has(a[href^="/shorts/"]),
-:where(html:not(.doomnt-off)) ytm-shorts-lockup-view-model,
-:where(html:not(.doomnt-off)) ytm-shorts-lockup-view-model-v2,
+ytd-rich-item-renderer:has(a[href^="/shorts/"]),
+ytd-video-renderer:has(a[href^="/shorts/"]),
+ytd-grid-video-renderer:has(a[href^="/shorts/"]),
+ytd-compact-video-renderer:has(a[href^="/shorts/"]),
+ytm-shorts-lockup-view-model,
+ytm-shorts-lockup-view-model-v2,
 
 /* 頻道頁的 Shorts 分頁 */
-:where(html:not(.doomnt-off)) yt-tab-shape[tab-title="Shorts"] {
+yt-tab-shape[tab-title="Shorts"] {
   display: none !important;
 }
 /* 分頁底下的黑線：YouTube 算位置時把藏起來的 Shorts 分頁也算進去，Shorts 後面的分頁會偏一格間距；
    改成直接畫在選到的分頁底下 */
-:where(html:not(.doomnt-off)) yt-tab-group-shape .tabGroupShapeSlider {
+yt-tab-group-shape .tabGroupShapeSlider {
   display: none !important;
 }
-:where(html:not(.doomnt-off)) yt-tab-group-shape yt-tab-shape[aria-selected="true"] {
+yt-tab-group-shape yt-tab-shape[aria-selected="true"] {
   position: relative;
 }
-:where(html:not(.doomnt-off)) yt-tab-group-shape yt-tab-shape[aria-selected="true"]::after {
+yt-tab-group-shape yt-tab-shape[aria-selected="true"]::after {
   content: "";
   position: absolute;
   left: 0;
@@ -45,17 +44,17 @@
   height: 2px;
   background: #0f0f0f;
 }
-html:where(:not(.doomnt-off))[dark] yt-tab-group-shape yt-tab-shape[aria-selected="true"]::after {
+html[dark] yt-tab-group-shape yt-tab-shape[aria-selected="true"]::after {
   background: #f1f1f1;
 }
 
 /* ========== 首頁：整頁推薦清空，只留上方搜尋列 ========== */
 /* 把提示文字掛在首頁元件本身：YouTube 切換頁面時會一起顯示或隱藏它，
    不會在播放頁還沒消失前就先冒出來 */
-:where(html:not(.doomnt-off)) ytd-browse[page-subtype="home"] > * {
+ytd-browse[page-subtype="home"] > * {
   display: none !important;
 }
-:where(html:not(.doomnt-off)) ytd-browse[page-subtype="home"]:not([hidden])::before {
+ytd-browse[page-subtype="home"]:not([hidden])::before {
   content: "";
   display: block;
   /* 正方形圖片（每次載入隨機一張，見 content.js）：盡量填滿，但不高過一個螢幕。
@@ -67,7 +66,7 @@ html:where(:not(.doomnt-off))[dark] yt-tab-group-shape yt-tab-shape[aria-selecte
   border-radius: 12px;
   background: var(--ytc-home-img) center / contain no-repeat;
 }
-:where(html:not(.doomnt-off)) ytd-browse[page-subtype="home"]:not([hidden])::after {
+ytd-browse[page-subtype="home"]:not([hidden])::after {
   content: "首頁推薦已關閉。請使用上方搜尋列，或從側邊欄進入「訂閱內容」。";
   display: block;
   padding: 20px 24px 40px;
@@ -78,25 +77,25 @@ html:where(:not(.doomnt-off))[dark] yt-tab-group-shape yt-tab-shape[aria-selecte
 html[data-doomnt-lang="en"] ytd-browse[page-subtype="home"]:not([hidden])::after {
   content: "Home recommendations are off. Use the search bar above, or open Subscriptions from the sidebar.";
 }
-html:where(:not(.doomnt-off))[dark] ytd-browse[page-subtype="home"]:not([hidden])::after {
+html[dark] ytd-browse[page-subtype="home"]:not([hidden])::after {
   color: #aaa;
 }
 
 /* ========== 播放頁：只留影片、說明與留言 ========== */
 
 /* 右側（或視窗窄時影片下方）的推薦影片；播放清單面板與直播聊天室保留 */
-:where(html:not(.doomnt-off)) ytd-watch-flexy #related,
-:where(html:not(.doomnt-off)) ytd-watch-next-secondary-results-renderer {
+ytd-watch-flexy #related,
+ytd-watch-next-secondary-results-renderer {
   display: none !important;
 }
 
 /* 版面：推薦欄拿掉後，讓影片與留言填滿空間
    只在兩欄版面套用；播放清單、直播（右側有清單或聊天室），以及右側打開了章節、逐字稿等面板時維持原樣 */
-html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #secondary {
+html:not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #secondary {
   display: none !important;
 }
 /* 左右留白統一放在外框上，兩側永遠等寬 */
-html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #columns {
+html:not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #columns {
   max-width: none !important;
   justify-content: center !important;
   box-sizing: border-box !important;
@@ -104,7 +103,7 @@ html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_
   padding-right: var(--ytd-margin-6x, 24px) !important;
 }
 /* 去掉 YouTube 原本「左邊 margin、右邊 padding」的不對稱留白 */
-html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #primary {
+html:not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #primary {
   margin-left: auto !important;
   margin-right: auto !important;
   padding-left: 0 !important;
@@ -113,21 +112,21 @@ html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_
 /* 一般模式：影片盡量放大，但限制高度，整支影片都能留在畫面內不用捲動
    主欄（影片、說明、留言）的寬度照 16:9 影片算。YouTube 的播放器高度跟著影片比例走
    （4:3、直式影片會比畫面還高），所以播放器高度最多一個畫面高，畫面在裡面完整置中（不裁切） */
-html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #primary {
+html:not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #primary {
   flex: 1 1 auto !important;
   width: 100% !important;
   min-width: 0 !important;
   max-width: min(100%, calc((100vh - 56px - 48px) * 16 / 9)) !important;
 }
-html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #player-container-outer {
+html:not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #player-container-outer {
   max-width: none !important;
   min-width: 0 !important;
 }
-html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #player-container-inner {
+html:not(.ytc-playlist) ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #player-container-inner {
   padding-top: min(calc(var(--ytd-watch-flexy-height-ratio, 9) / var(--ytd-watch-flexy-width-ratio, 16) * 100%), calc(100vh - 56px - 48px)) !important;
 }
 /* 影片畫面一律完整顯示、不裁切：YouTube 有時把直式影片的畫面設成橫的大小再「填滿裁切」，看起來像放大過頭 */
-:where(html:not(.doomnt-off)) #movie_player video.html5-main-video {
+#movie_player video.html5-main-video {
   object-fit: contain !important;
   /* 影片畫面永遠填滿播放器外框（比例由 object-fit 處理）。YouTube 是用 JS 算好寬高、位置寫在 style 上，
      版面改變後常常慢一兩秒才重算，這段期間畫面小一號縮在左上角；直接用 CSS 固定就不會有這段落差 */
@@ -138,12 +137,12 @@ html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_
 }
 
 /* 影片外面那層本身沒有高度（YouTube 靠影片自己的 style 撐開），要先讓它填滿播放器，上面的 100% 才有依據 */
-:where(html:not(.doomnt-off)) #movie_player .html5-video-container {
+#movie_player .html5-video-container {
   width: 100% !important;
   height: 100% !important;
 }
 /* 簡化版面還沒有捲軸，正式版面有：先把捲軸的位置留好，寬度才會一樣 */
-html:where(:not(.doomnt-off)):has(#player.skeleton.flexy) {
+html:has(#player.skeleton.flexy) {
   scrollbar-gutter: stable;
 }
 
@@ -152,16 +151,16 @@ html:where(:not(.doomnt-off)):has(#player.skeleton.flexy) {
    讓這個簡化版面一開始就和正式版面一樣（位置、寬度、高度的算法和上面的一般模式相同），就不會跳。
    寬度不到 1000px 時 YouTube 是單欄版面，上面的規則不套用，這裡也不動 */
 @media (min-width: 1000px) {
-  html:where(:not(.doomnt-off)):not(.ytc-playlist) #player.skeleton.flexy:not(.theater) {
+  html:not(.ytc-playlist) #player.skeleton.flexy:not(.theater) {
     max-width: none !important;
     padding: 12px 24px 0 !important;
   }
-  html:where(:not(.doomnt-off)):not(.ytc-playlist) #player.skeleton.flexy:not(.theater) #player-wrap {
+  html:not(.ytc-playlist) #player.skeleton.flexy:not(.theater) #player-wrap {
     width: min(100%, calc((100vh - 56px - 48px) * 16 / 9)) !important;
     max-width: none !important;
     margin: 0 auto !important;
   }
-  html:where(:not(.doomnt-off)):not(.ytc-playlist) #player.skeleton.flexy:not(.theater) #player-api {
+  html:not(.ytc-playlist) #player.skeleton.flexy:not(.theater) #player-api {
     width: 100% !important;
     height: auto !important;
     aspect-ratio: 16 / 9 !important;
@@ -169,41 +168,41 @@ html:where(:not(.doomnt-off)):has(#player.skeleton.flexy) {
   }
 }
 /* 劇院模式：影片本來就滿版，讓下方的說明與留言也延伸到原本推薦欄的位置 */
-html:where(:not(.doomnt-off)):not(.ytc-playlist) ytd-watch-flexy[is-two-columns_][theater]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #primary {
+html:not(.ytc-playlist) ytd-watch-flexy[is-two-columns_][theater]:not([fullscreen]):not([live-chat-present]):not([live-chat-present-and-expanded]):not(:has(#panels > ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not([target-id="engagement-panel-ads"]))) #primary {
   max-width: none !important;
 }
 
 /* 氛圍模式（深色模式下影片後面那圈依畫面變色的光暈）：不顯示，省下持續重畫的負擔 */
-:where(html:not(.doomnt-off)) #cinematics,
-:where(html:not(.doomnt-off)) #cinematics-container,
-:where(html:not(.doomnt-off)) #cinematics-full-bleed-container {
+#cinematics,
+#cinematics-container,
+#cinematics-full-bleed-container {
   display: none !important;
 }
 
 /* 播放器內：片尾推薦牆、片尾卡片、自動播放倒數、全螢幕往下滑的推薦格 */
-:where(html:not(.doomnt-off)) .ytp-endscreen-content,
-:where(html:not(.doomnt-off)) .videowall-endscreen,
-:where(html:not(.doomnt-off)) .ytp-ce-element,
-:where(html:not(.doomnt-off)) .ytp-autonav-endscreen-countdown-overlay,
-:where(html:not(.doomnt-off)) .ytp-autonav-endscreen-upnext-container,
-:where(html:not(.doomnt-off)) .ytp-fullscreen-grid,
-:where(html:not(.doomnt-off)) .ytp-suggested-action,
+.ytp-endscreen-content,
+.videowall-endscreen,
+.ytp-ce-element,
+.ytp-autonav-endscreen-countdown-overlay,
+.ytp-autonav-endscreen-upnext-container,
+.ytp-fullscreen-grid,
+.ytp-suggested-action,
 
 /* 自動播放開關（content.js 會先把它關掉再隱藏） */
-:where(html:not(.doomnt-off)) .ytp-autonav-toggle-button-container,
-:where(html:not(.doomnt-off)) .ytp-button:has(.ytp-autonav-toggle-button) {
+.ytp-autonav-toggle-button-container,
+.ytp-button:has(.ytp-autonav-toggle-button) {
   display: none !important;
 }
 
 /* 「下一部」按鈕：不在播放清單裡時，它會跳到推薦影片 */
-html:where(:not(.doomnt-off)):not(.ytc-playlist) .ytp-next-button {
+html:not(.ytc-playlist) .ytp-next-button {
   display: none !important;
 }
 
 /* ========== 搜尋結果：移除與搜尋無關的推薦區塊 ========== */
 /* 「其他人也看了」「為你推薦」「先前看過」「相關搜尋」等 */
-:where(html:not(.doomnt-off)) ytd-search ytd-shelf-renderer,
-:where(html:not(.doomnt-off)) ytd-search ytd-horizontal-card-list-renderer {
+ytd-search ytd-shelf-renderer,
+ytd-search ytd-horizontal-card-list-renderer {
   display: none !important;
 }
 
@@ -212,15 +211,15 @@ html:where(:not(.doomnt-off)):not(.ytc-playlist) .ytp-next-button {
 .ytc-hidden {
   display: none !important;
 }
-:where(html:not(.doomnt-off)) ytd-guide-section-renderer:has(a[href="/feed/trending"]),
-:where(html:not(.doomnt-off)) ytd-guide-section-renderer:has(a[href="/feed/explore"]),
-:where(html:not(.doomnt-off)) ytd-guide-section-renderer:has(a[href^="/gaming"]),
-:where(html:not(.doomnt-off)) ytd-guide-section-renderer:has(a[href="/feed/storefront"]),
-:where(html:not(.doomnt-off)) ytd-guide-section-renderer:has(a[href="/podcasts"]),
-:where(html:not(.doomnt-off)) ytd-guide-entry-renderer:has(a[href="/feed/trending"]),
-:where(html:not(.doomnt-off)) ytd-guide-entry-renderer:has(a[href="/feed/explore"]),
-:where(html:not(.doomnt-off)) ytd-mini-guide-entry-renderer:has(a[href="/feed/trending"]),
-:where(html:not(.doomnt-off)) ytd-mini-guide-entry-renderer:has(a[href="/feed/explore"]) {
+ytd-guide-section-renderer:has(a[href="/feed/trending"]),
+ytd-guide-section-renderer:has(a[href="/feed/explore"]),
+ytd-guide-section-renderer:has(a[href^="/gaming"]),
+ytd-guide-section-renderer:has(a[href="/feed/storefront"]),
+ytd-guide-section-renderer:has(a[href="/podcasts"]),
+ytd-guide-entry-renderer:has(a[href="/feed/trending"]),
+ytd-guide-entry-renderer:has(a[href="/feed/explore"]),
+ytd-mini-guide-entry-renderer:has(a[href="/feed/trending"]),
+ytd-mini-guide-entry-renderer:has(a[href="/feed/explore"]) {
   display: none !important;
 }
 
@@ -269,7 +268,7 @@ html[data-doomnt-lang="en"] ytd-browse[page-subtype="subscriptions"] ytd-rich-it
 }
 
 /* 訂閱內容：「最相關」區塊（第 1 頁中間那排精選影片）整個不顯示 */
-:where(html:not(.doomnt-off)) ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer:has(ytd-rich-shelf-renderer) {
+ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer:has(ytd-rich-shelf-renderer) {
   display: none !important;
 }
 
@@ -278,57 +277,57 @@ html[data-doomnt-lang="en"] ytd-browse[page-subtype="subscriptions"] ytd-rich-it
 
 /* 縮圖、播放清單封面、章節縮圖（搜尋結果和播放頁的章節面板）；
    清單裡的頻道頭像先藏起來，content.js 搬到頻道名稱前面後（.ytc-avatar）才顯示 */
-:where(html:not(.doomnt-off)) ytd-thumbnail,
-:where(html:not(.doomnt-off)) yt-thumbnail-view-model,
-:where(html:not(.doomnt-off)) yt-collection-thumbnail-view-model,
-:where(html:not(.doomnt-off)) .ytLockupViewModelContentImage,
-:where(html:not(.doomnt-off)) .ytLockupMetadataViewModelAvatar:not(.ytc-avatar),
-:where(html:not(.doomnt-off)) ytd-video-renderer ytd-expandable-metadata-renderer,
-:where(html:not(.doomnt-off)) ytd-playlist-header-renderer yt-img-shadow,
-:where(html:not(.doomnt-off)) ytd-hero-playlist-thumbnail-renderer,
-:where(html:not(.doomnt-off)) ytd-playlist-panel-video-renderer #thumbnail-container,
-:where(html:not(.doomnt-off)) ytd-macro-markers-list-item-renderer #thumbnail,
-:where(html:not(.doomnt-off)) yt-page-header-renderer yt-content-preview-image-view-model {
+ytd-thumbnail,
+yt-thumbnail-view-model,
+yt-collection-thumbnail-view-model,
+.ytLockupViewModelContentImage,
+.ytLockupMetadataViewModelAvatar:not(.ytc-avatar),
+ytd-video-renderer ytd-expandable-metadata-renderer,
+ytd-playlist-header-renderer yt-img-shadow,
+ytd-hero-playlist-thumbnail-renderer,
+ytd-playlist-panel-video-renderer #thumbnail-container,
+ytd-macro-markers-list-item-renderer #thumbnail,
+yt-page-header-renderer yt-content-preview-image-view-model {
   display: none !important;
 }
-:where(html:not(.doomnt-off)) .ytLockupMetadataViewModelTextContainer {
+.ytLockupMetadataViewModelTextContainer {
   padding-left: 0 !important;
   margin-left: 0 !important;
 }
 
 /* 格狀版面（訂閱內容、頻道的影片／播放清單分頁、個人中心）→ 一欄 */
-:where(html:not(.doomnt-off)) ytd-rich-grid-renderer > #contents {
+ytd-rich-grid-renderer > #contents {
   max-width: 880px;
   margin: 0 auto !important;
 }
-:where(html:not(.doomnt-off)) ytd-rich-item-renderer,
-:where(html:not(.doomnt-off)) ytd-grid-renderer #items > *,
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #items > :not(ytd-post-renderer) {
+ytd-rich-item-renderer,
+ytd-grid-renderer #items > *,
+yt-horizontal-list-renderer #items > :not(ytd-post-renderer) {
   width: 100% !important;
   max-width: none !important;
   margin: 0 !important;
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
 }
-html:where(:not(.doomnt-off))[dark] ytd-rich-item-renderer,
-html:where(:not(.doomnt-off))[dark] ytd-grid-renderer #items > *,
-html:where(:not(.doomnt-off))[dark] yt-horizontal-list-renderer #items > :not(ytd-post-renderer) {
+html[dark] ytd-rich-item-renderer,
+html[dark] ytd-grid-renderer #items > *,
+html[dark] yt-horizontal-list-renderer #items > :not(ytd-post-renderer) {
   border-bottom-color: rgba(255, 255, 255, 0.15);
 }
-:where(html:not(.doomnt-off)) ytd-rich-item-renderer .ytLockupViewModelHost,
-:where(html:not(.doomnt-off)) ytd-grid-renderer .ytLockupViewModelHost,
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer .ytLockupViewModelHost {
+ytd-rich-item-renderer .ytLockupViewModelHost,
+ytd-grid-renderer .ytLockupViewModelHost,
+yt-horizontal-list-renderer .ytLockupViewModelHost {
   padding: 14px 4px;
 }
-:where(html:not(.doomnt-off)) ytd-grid-renderer #items {
+ytd-grid-renderer #items {
   display: block !important;
 }
 /* 個人中心一排排左右滑的影片（觀看記錄、播放清單、稍後觀看…）→ 直的清單，拿掉左右箭頭 */
-:where(html:not(.doomnt-off)) ytd-rich-shelf-renderer #contents {
+ytd-rich-shelf-renderer #contents {
   flex-wrap: wrap !important;
   margin-left: 0 !important;
   transform: none !important;
 }
-:where(html:not(.doomnt-off)) ytd-rich-shelf-renderer #menu-container yt-button-view-model:has(
+ytd-rich-shelf-renderer #menu-container yt-button-view-model:has(
     button[aria-label="前一頁"],
     button[aria-label="下一頁"],
     button[aria-label="Previous"],
@@ -338,35 +337,35 @@ html:where(:not(.doomnt-off))[dark] yt-horizontal-list-renderer #items > :not(yt
 }
 
 /* 頻道首頁一排排左右滑的影片 → 直的清單 */
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #scroll-outer-container,
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #scroll-container {
+yt-horizontal-list-renderer #scroll-outer-container,
+yt-horizontal-list-renderer #scroll-container {
   overflow: visible !important;
 }
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #scroll-container {
+yt-horizontal-list-renderer #scroll-container {
   flex: 1 1 auto !important;
   width: 100% !important;
 }
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #items {
+yt-horizontal-list-renderer #items {
   display: block !important;
   width: auto !important;
   transform: none !important;
   white-space: normal !important;
 }
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #items > * {
+yt-horizontal-list-renderer #items > * {
   display: block !important;
   box-sizing: border-box;
 }
 /* 每個區塊最後一支影片不畫底線：區塊本身底下已經有分隔線 */
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #items > :last-child {
+yt-horizontal-list-renderer #items > :last-child {
   border-bottom: none !important;
 }
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #left-arrow,
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #right-arrow {
+yt-horizontal-list-renderer #left-arrow,
+yt-horizontal-list-renderer #right-arrow {
   display: none !important;
 }
 
 /* 社群貼文（頻道首頁）：維持原本的卡片外框，只是改成一張接一張往下排 */
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer #items > ytd-post-renderer {
+yt-horizontal-list-renderer #items > ytd-post-renderer {
   width: 100% !important;
   max-width: none !important;
   height: auto !important;
@@ -374,8 +373,8 @@ html:where(:not(.doomnt-off))[dark] yt-horizontal-list-renderer #items > :not(yt
   padding-bottom: 8px !important;
 }
 /* YouTube 把橫排裡的貼文固定成同一個高度，投票或圖片比較高的貼文會超出，按鈕壓到外框；改成自動高度 */
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer ytd-post-renderer #dismissible,
-:where(html:not(.doomnt-off)) yt-horizontal-list-renderer ytd-post-renderer #body {
+yt-horizontal-list-renderer ytd-post-renderer #dismissible,
+yt-horizontal-list-renderer ytd-post-renderer #body {
   height: auto !important;
   max-height: none !important;
 }
@@ -384,48 +383,48 @@ html:where(:not(.doomnt-off))[dark] yt-horizontal-list-renderer #items > :not(yt
    - 反白底色（它還比影片列大一圈，會蓋到上下兩支）
    - 標題和資訊列的文字被改成縮圖的主色（YouTube 直接寫在 style 上，所以用 !important 蓋回原色）
    - 播放清單頁、播放清單面板的淺灰底色（面板裡「正在播放」那支的底色保留） */
-:where(html:not(.doomnt-off)) yt-lockup-view-model yt-touch-feedback-shape {
+yt-lockup-view-model yt-touch-feedback-shape {
   display: none !important;
 }
-:where(html:not(.doomnt-off)) .ytLockupMetadataViewModelTitle {
+.ytLockupMetadataViewModelTitle {
   color: #0f0f0f !important;
 }
-:where(html:not(.doomnt-off)) .ytLockupMetadataViewModelMetadata {
+.ytLockupMetadataViewModelMetadata {
   color: #606060 !important;
 }
-html:where(:not(.doomnt-off))[dark] .ytLockupMetadataViewModelTitle {
+html[dark] .ytLockupMetadataViewModelTitle {
   color: #f1f1f1 !important;
 }
-html:where(:not(.doomnt-off))[dark] .ytLockupMetadataViewModelMetadata {
+html[dark] .ytLockupMetadataViewModelMetadata {
   color: #aaa !important;
 }
-:where(html:not(.doomnt-off)) ytd-playlist-video-renderer:hover,
-:where(html:not(.doomnt-off)) ytd-playlist-panel-video-renderer:not([selected]):hover,
-:where(html:not(.doomnt-off)) ytd-video-renderer:hover {
+ytd-playlist-video-renderer:hover,
+ytd-playlist-panel-video-renderer:not([selected]):hover,
+ytd-video-renderer:hover {
   background-color: transparent !important;
 }
 
 /* 清單裡影片的動作按鈕（例如首播的「通知我」）：content.js 把它搬到文字列最後（「即將直播」旁邊），
    不要拉滿整列，改成小外框按鈕，顏色和資訊列一樣低調 */
-:where(html:not(.doomnt-off)) yt-lockup-view-model .ytLockupAttachmentsViewModelAttachment {
+yt-lockup-view-model .ytLockupAttachmentsViewModelAttachment {
   margin-top: 8px !important;
 }
-:where(html:not(.doomnt-off)) .ytContentMetadataViewModelMetadataRow > lockup-attachments-view-model {
+.ytContentMetadataViewModelMetadataRow > lockup-attachments-view-model {
   margin-left: 12px;
 }
-:where(html:not(.doomnt-off)) .ytContentMetadataViewModelMetadataRow > lockup-attachments-view-model .ytLockupAttachmentsViewModelAttachment {
+.ytContentMetadataViewModelMetadataRow > lockup-attachments-view-model .ytLockupAttachmentsViewModelAttachment {
   margin-top: 0 !important;
 }
-:where(html:not(.doomnt-off)) yt-lockup-view-model yt-flexible-actions-view-model,
-:where(html:not(.doomnt-off)) yt-lockup-view-model .ytFlexibleActionsViewModelActionRow {
+yt-lockup-view-model yt-flexible-actions-view-model,
+yt-lockup-view-model .ytFlexibleActionsViewModelActionRow {
   width: auto !important;
   justify-content: flex-start !important;
 }
-:where(html:not(.doomnt-off)) yt-lockup-view-model .ytFlexibleActionsViewModelAction {
+yt-lockup-view-model .ytFlexibleActionsViewModelAction {
   flex: none !important;
   width: auto !important;
 }
-:where(html:not(.doomnt-off)) yt-lockup-view-model .ytFlexibleActionsViewModelAction button {
+yt-lockup-view-model .ytFlexibleActionsViewModelAction button {
   width: auto !important;
   height: 24px !important;
   padding: 0 10px !important;
@@ -435,37 +434,37 @@ html:where(:not(.doomnt-off))[dark] .ytLockupMetadataViewModelMetadata {
   font-size: 12px !important;
   font-weight: 500 !important;
 }
-:where(html:not(.doomnt-off)) yt-lockup-view-model .ytFlexibleActionsViewModelAction button:hover {
+yt-lockup-view-model .ytFlexibleActionsViewModelAction button:hover {
   border-color: rgba(0, 0, 0, 0.3) !important;
   color: #0f0f0f !important;
 }
-html:where(:not(.doomnt-off))[dark] yt-lockup-view-model .ytFlexibleActionsViewModelAction button {
+html[dark] yt-lockup-view-model .ytFlexibleActionsViewModelAction button {
   border-color: rgba(255, 255, 255, 0.2) !important;
   color: #aaa !important;
 }
-html:where(:not(.doomnt-off))[dark] yt-lockup-view-model .ytFlexibleActionsViewModelAction button:hover {
+html[dark] yt-lockup-view-model .ytFlexibleActionsViewModelAction button:hover {
   border-color: rgba(255, 255, 255, 0.4) !important;
   color: #f1f1f1 !important;
 }
 
 /* 訂閱內容第 1 頁最上方的「最新」標題：不顯示；「所有訂閱頻道」按鈕保留，改成置中 */
-:where(html:not(.doomnt-off)) ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer ytd-shelf-renderer #title-container h2,
-:where(html:not(.doomnt-off)) ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer ytd-shelf-renderer #title-container #spacer {
+ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer ytd-shelf-renderer #title-container h2,
+ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer ytd-shelf-renderer #title-container #spacer {
   display: none !important;
 }
-:where(html:not(.doomnt-off)) ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer ytd-shelf-renderer #title-container {
+ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer ytd-shelf-renderer #title-container {
   justify-content: center !important;
 }
 
 /* 滑鼠停在影片上自動播放的預覽：縮圖藏起來了，預覽只剩一條灰色進度條浮在清單上 */
-:where(html:not(.doomnt-off)) ytd-video-preview,
-:where(html:not(.doomnt-off)) #video-preview {
+ytd-video-preview,
+#video-preview {
   display: none !important;
 }
 
 /* 頻道頁頂部（橫幅、頻道資訊、分頁列）：原本固定在上方，往下捲時一層層收合、
    捲太快會和下面的內容疊在一起；改成跟著頁面一起捲走 */
-:where(html:not(.doomnt-off)) ytd-tabbed-page-header tp-yt-app-header#header {
+ytd-tabbed-page-header tp-yt-app-header#header {
   position: relative !important;
   /* 固定時 YouTube 在 style 上寫了 left／width（避開左邊的導覽列），一般排版下會再往右推一次 */
   left: auto !important;
@@ -474,24 +473,24 @@ html:where(:not(.doomnt-off))[dark] yt-lockup-view-model .ytFlexibleActionsViewM
   margin-top: 0 !important;
   transform: none !important;
 }
-:where(html:not(.doomnt-off)) ytd-tabbed-page-header tp-yt-app-header#header #backgroundFrontLayer,
-:where(html:not(.doomnt-off)) ytd-tabbed-page-header tp-yt-app-header#header #backgroundRearLayer {
+ytd-tabbed-page-header tp-yt-app-header#header #backgroundFrontLayer,
+ytd-tabbed-page-header tp-yt-app-header#header #backgroundRearLayer {
   transform: none !important;
 }
 /* 頂部固定時 YouTube 在內容上方留了同樣高度的空白（寫在 style 上） */
-:where(html:not(.doomnt-off)) ytd-tabbed-page-header tp-yt-app-header-layout #contentContainer {
+ytd-tabbed-page-header tp-yt-app-header-layout #contentContainer {
   padding-top: 0 !important;
 }
 
 /* 頻道首頁的精選影片：和其他清單一樣佔滿整列，右邊的「⋮」選單才會靠右 */
-:where(html:not(.doomnt-off)) ytd-channel-featured-content-renderer yt-lockup-view-model {
+ytd-channel-featured-content-renderer yt-lockup-view-model {
   width: 100% !important;
   max-width: none !important;
 }
 
 /* 介紹其他頻道的區塊（頻道首頁的精選頻道、搜尋結果裡的頻道）：和影片清單一樣一列一個，
    左邊是頻道名稱和訂閱人數，訂閱按鈕緊接在名稱右邊 */
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #channel {
+ytd-grid-channel-renderer #channel {
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
@@ -501,7 +500,7 @@ html:where(:not(.doomnt-off))[dark] yt-lockup-view-model .ytFlexibleActionsViewM
   height: auto !important;
   padding: 10px 4px;
 }
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #channel-info {
+ytd-grid-channel-renderer #channel-info {
   display: flex !important;
   flex-direction: column;
   align-items: flex-start !important;
@@ -511,51 +510,51 @@ html:where(:not(.doomnt-off))[dark] yt-lockup-view-model .ytFlexibleActionsViewM
   width: 280px !important;
   flex: none !important;
 }
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #title,
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #thumbnail-attribution {
+ytd-grid-channel-renderer #title,
+ytd-grid-channel-renderer #thumbnail-attribution {
   text-align: left !important;
   margin: 0 !important;
   max-height: none !important;
 }
 /* 頻道名稱和影片標題同樣大小 */
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #title {
+ytd-grid-channel-renderer #title {
   font-size: 1.6rem !important;
   line-height: 2.2rem !important;
   font-weight: 500 !important;
 }
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #subscribe,
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #subscribe ytd-subscribe-button-renderer {
+ytd-grid-channel-renderer #subscribe,
+ytd-grid-channel-renderer #subscribe ytd-subscribe-button-renderer {
   margin: 0 !important;
   height: auto !important;
 }
-:where(html:not(.doomnt-off)) ytd-search ytd-channel-renderer {
+ytd-search ytd-channel-renderer {
   padding: 10px 4px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
 }
-html:where(:not(.doomnt-off))[dark] ytd-search ytd-channel-renderer {
+html[dark] ytd-search ytd-channel-renderer {
   border-bottom-color: rgba(255, 255, 255, 0.15);
 }
-:where(html:not(.doomnt-off)) ytd-channel-renderer #info-section,
-:where(html:not(.doomnt-off)) ytd-channel-renderer #info {
+ytd-channel-renderer #info-section,
+ytd-channel-renderer #info {
   height: auto !important;
   min-height: 0 !important;
 }
 
 /* ========== 個人頭像 ========== */
 /* 通知選單的圖片、搜尋右側資訊卡的大縮圖：直接不顯示 */
-:where(html:not(.doomnt-off)) ytd-watch-card-hero-video-renderer ytd-single-hero-image-renderer,
-:where(html:not(.doomnt-off)) ytd-notification-renderer yt-img-shadow {
+ytd-watch-card-hero-video-renderer ytd-single-hero-image-renderer,
+ytd-notification-renderer yt-img-shadow {
   display: none !important;
 }
 /* 影片清單：頻道名稱左邊放頻道的小頭像
    新版清單（訂閱內容、觀看記錄…）的頭像由 content.js 搬進頻道名稱；搜尋結果的頭像本來就在頻道名稱前面 */
 yt-lockup-view-model .ytContentMetadataViewModelMetadataText:has(> .ytc-avatar),
-:where(html:not(.doomnt-off)) ytd-video-renderer #channel-info {
+ytd-video-renderer #channel-info {
   display: flex !important;
   align-items: center !important;
 }
 .ytc-avatar,
-:where(html:not(.doomnt-off)) ytd-video-renderer #channel-info #channel-thumbnail {
+ytd-video-renderer #channel-info #channel-thumbnail {
   flex: none;
   width: 18px !important;
   height: 18px !important;
@@ -568,7 +567,7 @@ yt-lockup-view-model .ytContentMetadataViewModelMetadataText:has(> .ytc-avatar),
   display: inline-flex !important;
 }
 .ytc-avatar *,
-:where(html:not(.doomnt-off)) ytd-video-renderer #channel-info #channel-thumbnail * {
+ytd-video-renderer #channel-info #channel-thumbnail * {
   width: 18px !important;
   height: 18px !important;
   min-width: 0 !important;
@@ -585,82 +584,82 @@ yt-lockup-view-model .ytContentMetadataViewModelMetadataText:has(> .ytc-avatar),
 }
 /* 正在直播的頻道：頭像底下的「直播」標籤縮成 18px 會擠成一團，連同頭像外的紅圈一起拿掉（改由列尾的紅底「直播」標示） */
 .ytc-avatar .ytSpecAvatarShapeLiveBadge,
-:where(html:not(.doomnt-off)) ytd-video-renderer #channel-thumbnail .ytSpecAvatarShapeLiveBadge,
+ytd-video-renderer #channel-thumbnail .ytSpecAvatarShapeLiveBadge,
 .ytc-avatar .ytSpecAvatarShapeLiveRing::after,
-:where(html:not(.doomnt-off)) ytd-video-renderer #channel-thumbnail .ytSpecAvatarShapeLiveRing::after {
+ytd-video-renderer #channel-thumbnail .ytSpecAvatarShapeLiveRing::after {
   display: none !important;
 }
 
 /* 精選頻道：小頭像放在頻道名稱左邊，維持一列一個的緊湊清單 */
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #channel-info {
+ytd-grid-channel-renderer #channel-info {
   display: grid !important;
   grid-template-columns: 36px minmax(0, 1fr);
   column-gap: 12px;
   align-items: center !important;
 }
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #channel-info yt-img-shadow {
+ytd-grid-channel-renderer #channel-info yt-img-shadow {
   grid-row: span 2;
   width: 36px !important;
   height: 36px !important;
   margin: 0 !important;
 }
-:where(html:not(.doomnt-off)) ytd-grid-channel-renderer #channel-info yt-img-shadow img {
+ytd-grid-channel-renderer #channel-info yt-img-shadow img {
   width: 36px !important;
   height: 36px !important;
 }
 
 /* 搜尋結果裡的頻道：頭像縮小，和整列一樣高 */
-:where(html:not(.doomnt-off)) ytd-channel-renderer #avatar-section {
+ytd-channel-renderer #avatar-section {
   flex: none !important;
   width: auto !important;
   min-width: 0 !important;
   margin-right: 16px !important;
 }
-:where(html:not(.doomnt-off)) ytd-channel-renderer #avatar-section a,
-:where(html:not(.doomnt-off)) ytd-channel-renderer #avatar,
-:where(html:not(.doomnt-off)) ytd-channel-renderer #avatar yt-img-shadow,
-:where(html:not(.doomnt-off)) ytd-channel-renderer #avatar img {
+ytd-channel-renderer #avatar-section a,
+ytd-channel-renderer #avatar,
+ytd-channel-renderer #avatar yt-img-shadow,
+ytd-channel-renderer #avatar img {
   width: 56px !important;
   height: 56px !important;
   margin: 0 !important;
 }
-:where(html:not(.doomnt-off)) ytd-channel-renderer #avatar-section a {
+ytd-channel-renderer #avatar-section a {
   display: flex !important;
   align-items: center;
   height: 100% !important;
 }
 
 /* 搜尋結果：和其他清單一樣用分隔線隔開、排緊一點 */
-:where(html:not(.doomnt-off)) ytd-search ytd-video-renderer {
+ytd-search ytd-video-renderer {
   margin-top: 0 !important;
   padding: 14px 4px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
 }
-html:where(:not(.doomnt-off))[dark] ytd-search ytd-video-renderer {
+html[dark] ytd-search ytd-video-renderer {
   border-bottom-color: rgba(255, 255, 255, 0.15);
 }
-:where(html:not(.doomnt-off)) ytd-video-renderer #channel-info {
+ytd-video-renderer #channel-info {
   padding: 4px 0 !important;
 }
 /* 章節縮圖藏起來後，它的外框還留著上下 12px 的空白 */
-:where(html:not(.doomnt-off)) ytd-video-renderer #expandable-metadata {
+ytd-video-renderer #expandable-metadata {
   display: none !important;
 }
 /* 新版搜尋結果（yt-lockup-view-model，2026-11 起）：一樣用分隔線隔開；
    章節列表和 AI「摘要」的大框（expandable-metadata-view-model）不顯示，和舊版一樣 */
-:where(html:not(.doomnt-off)) ytd-search ytd-item-section-renderer #contents > yt-lockup-view-model .ytLockupViewModelHost {
+ytd-search ytd-item-section-renderer #contents > yt-lockup-view-model .ytLockupViewModelHost {
   padding: 14px 4px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
 }
-html:where(:not(.doomnt-off))[dark] ytd-search ytd-item-section-renderer #contents > yt-lockup-view-model .ytLockupViewModelHost {
+html[dark] ytd-search ytd-item-section-renderer #contents > yt-lockup-view-model .ytLockupViewModelHost {
   border-bottom-color: rgba(255, 255, 255, 0.15);
 }
-:where(html:not(.doomnt-off)) yt-lockup-view-model lockup-attachments-view-model:has(yt-expandable-metadata-view-model) {
+yt-lockup-view-model lockup-attachments-view-model:has(yt-expandable-metadata-view-model) {
   display: none !important;
 }
 
 /* 搜尋結果的影片說明：最多兩行 */
-:where(html:not(.doomnt-off)) ytd-video-renderer .metadata-snippet-text {
+ytd-video-renderer .metadata-snippet-text {
   display: -webkit-box !important;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -671,11 +670,11 @@ html:where(:not(.doomnt-off))[dark] ytd-search ytd-item-section-renderer #conten
 
 /* 文字列：YouTube 的分隔符號是空的、小圖示拿掉縮圖後也畫不出來（只剩空白），
    改成「頻道 • 1.5萬 次觀看 • 3 小時前 • 24:31」 */
-:where(html:not(.doomnt-off)) .ytContentMetadataViewModelIcon,
-:where(html:not(.doomnt-off)) .ytContentMetadataViewModelLeadingIcon {
+.ytContentMetadataViewModelIcon,
+.ytContentMetadataViewModelLeadingIcon {
   display: none !important;
 }
-:where(html:not(.doomnt-off)) .ytContentMetadataViewModelDelimiter::before {
+.ytContentMetadataViewModelDelimiter::before {
   content: "•";
   margin: 0 6px;
 }
@@ -782,13 +781,13 @@ html[dark] #ytc-pager button[data-go="1"]:hover:not(:disabled) {
 /* ========== 頂端列：不透明 ========== */
 /* YouTube 的頂端列是半透明加模糊（backdrop-filter），下面的內容會透上來；
    捲得快時模糊跟不上，頂端列和頁面內容會混在一起一瞬間。改成不透明的底色、不做模糊 */
-:where(html:not(.doomnt-off)) ytd-masthead #background,
-:where(html:not(.doomnt-off)) #frosted-glass {
+ytd-masthead #background,
+#frosted-glass {
   background: var(--yt-sys-color-baseline--base-background, #fff) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-html:where(:not(.doomnt-off))[dark] ytd-masthead #background,
-html:where(:not(.doomnt-off))[dark] #frosted-glass {
+html[dark] ytd-masthead #background,
+html[dark] #frosted-glass {
   background: var(--yt-sys-color-baseline--base-background, #0f0f0f) !important;
 }

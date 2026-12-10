@@ -1,9 +1,12 @@
 // 分析用的統計（使用者 2026-12-10 要的）：看 Doomn't 有沒有讓人少滑、哪個設計有用。common/usage.js 是小視窗顯示用的，這裡比較細。
 // 只記數字，不記看了什麼；只存在這台電腦，不會傳到任何地方，使用者自己在小視窗按「匯出」。
 //   chrome.storage.local 的 "stats:2026-12-10" = { youtube: {…}, instagram: {…}, x: {…} }，每個網站：
-//     v 版本；off 對照期；ms 使用時間；night 其中 0～5 點；opens 打開幾次；quick 其中離開 5 分鐘內又打開的；sess 每次用多久（秒）
+//     v 版本；ms 使用時間；night 其中 0～5 點；opens 打開幾次；quick 其中離開 5 分鐘內又打開的；sess 每次用多久（秒）
 //     scroll 捲了幾個螢幕高；binge 連續滑超過 10 分鐘幾次；errors Doomn't 自己的錯誤
-//     nextAsk／nextCancel／next 按下一頁、取消倒數、真的換頁；news 載入新貼文；cool 新貼文被 5 分鐘倒數擋下；coolLeave／coolStay 擋下 1 分鐘後離開了／還在
+//     功能：pageEnd 滑到一頁的底（看到分頁按鈕）；nextAsk／nextCancel／next 按下一頁、取消倒數、真的換頁；
+//       cool 新貼文被 5 分鐘倒數擋下；news 載入新貼文；ytHome 打開清空的 YouTube 首頁；preview 看 X 小圖示的預覽；items 點開幾支影片／幾則貼文
+//     名稱後面加 Leave／Stay（pageEnd、cool、ytHome 有）：碰到那個功能 1 分鐘後離開了網站／還在。Leave 的比例就是那個功能多有效
+//     set 當天的設定
 //   "statsCur" = { youtube: { last: 最近使用, ms: 這一次用多久 }, … }
 // 其他 content script 用 doomntStat("名稱") 加一次。
 var doomntStat = () => {};
@@ -38,21 +41,49 @@ var doomntStat = () => {};
   let pend = {}; // 還沒寫進去的
   let lastTick = 0;
   let lastFlush = 0;
-  let waiting = 0; // 擋下新貼文之後在等 1 分鐘的計時器
+  const waiting = new Map(); // 碰到功能之後在等 1 分鐘的：名稱 → 計時器
+  let settings = {};
   const add = (k, n = 1) => (pend[k] = (pend[k] || 0) + n);
 
+  const OUTCOME = ["pageEnd", "cool", "ytHome"]; // 要看之後有沒有離開的
   doomntStat = (name) => {
     add(name);
-    if (name !== "cool" || waiting) return;
-    waiting = setTimeout(() => {
-      waiting = 0;
-      add(active() ? "coolStay" : "coolLeave");
-      if (!active()) flush();
-    }, AFTER_MS);
+    if (!OUTCOME.includes(name) || waiting.has(name)) return;
+    waiting.set(
+      name,
+      setTimeout(() => {
+        waiting.delete(name);
+        add(name + (active() ? "Stay" : "Leave"));
+        if (!active()) flush();
+      }, AFTER_MS),
+    );
   };
+  // 每秒看一次：看到分頁按鈕了沒、換到哪一頁
+  let atEnd = false;
+  let lastPage = "";
+  function watch() {
+    const pager = document.querySelector("#xc-pager, #igc-pager, #ytc-pager");
+    const r = pager && pager.checkVisibility({ visibilityProperty: true }) && pager.getBoundingClientRect();
+    const end = !!r && r.height > 0 && r.top < window.innerHeight && r.bottom > 0;
+    if (end && !atEnd) doomntStat("pageEnd");
+    atEnd = end;
+    const p = location.pathname;
+    const page =
+      site === "youtube"
+        ? p === "/watch" ? "v" + new URLSearchParams(location.search).get("v") : p === "/" ? "home" : ""
+        : ((m) => (m ? m[1] : ""))(p.match(site === "x" ? /\/status\/(\d+)/ : /\/p\/([^/]+)/));
+    if (page && page !== lastPage) doomntStat(page === "home" ? "ytHome" : "items");
+    lastPage = page;
+  }
 
   try {
     const today = dayKey();
+    const key = "gray" + { youtube: "Youtube", instagram: "Instagram", x: "X" }[site];
+    const readSettings = () =>
+      chrome.storage.local.get([key, ...(site === "x" ? ["xPageSize", "xNoAlgo", "xClassic"] : [])], (r) => {
+        if (!chrome.runtime.lastError) settings = r;
+      });
+    readSettings();
     chrome.storage.local.get([today, "statsCur"], (r) => {
       if (chrome.runtime.lastError) return;
       days[today] = r[today] || {};
@@ -60,6 +91,7 @@ var doomntStat = () => {};
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
+      if (Object.keys(changes).some((k) => k === key || /^x(PageSize|NoAlgo|Classic)$/.test(k))) readSettings();
       for (const k in changes) {
         if (k.startsWith("stats:")) days[k] = changes[k].newValue || {};
         else if (k === "statsCur") cur = changes[k].newValue || {};
@@ -77,7 +109,7 @@ var doomntStat = () => {};
     const rec = (day[site] = day[site] || {});
     if (!Array.isArray(rec.v)) rec.v = [];
     if (!rec.v.includes(version)) rec.v.push(version);
-    if (doomntOff) rec.off = 1;
+    rec.set = settings; // 當天的設定：比較灰階、每頁幾則等開和關的日子
     const me = (cur[site] = cur[site] || { last: 0, ms: 0 });
     if (pend.ms !== undefined) {
       const gap = lastFlush - me.last;
@@ -113,6 +145,7 @@ var doomntStat = () => {};
       flush();
       return;
     }
+    watch();
     if (lastTick) spend(now);
     else add("ms", 0); // 剛開始使用：馬上記一筆，打開的次數才會更新
     const first = !lastTick;
@@ -126,11 +159,11 @@ var doomntStat = () => {};
   window.addEventListener("pagehide", () => {
     if (lastTick) spend(Date.now());
     lastTick = 0;
-    if (waiting) {
-      clearTimeout(waiting);
-      waiting = 0;
-      add("coolLeave");
+    for (const [name, timer] of waiting) {
+      clearTimeout(timer);
+      add(name + "Leave");
     }
+    waiting.clear();
     flush();
   });
 
