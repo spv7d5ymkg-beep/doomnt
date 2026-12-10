@@ -472,3 +472,12 @@
 - 2.80.1：X 自己畫的貼文（貼文頁最上面那則、通知等）也轉：`[data-testid="tweetText"]` 有 lang 屬性（zh），x/content.js 的 convertNative 直接改文字節點，
   記住原文和轉好的（X 重畫換回原文就再轉；設定改成不用轉就換回原文）。藏起來的 X 原本的清單不轉（checkVisibility）。不加切換原文的按鈕，
   要看原文得把「简体中文」勾進看得懂的語言。名字（User-Name）不轉。
+
+## 鍵盤快速鍵（2.81.0，2026-12-10）
+
+- X 的快速鍵表在 `/i/keyboard_shortcuts`。j／k、Enter、l r t b s u x o、`.` 都作用在 X 自己清單裡選中的貼文；
+  首頁上 X 的清單藏起來後連一個可見的 article 都沒有，所以 Doomn't 自己接這些鍵（content.js 的 kItems／kMove／kAct），其他鍵不碰。
+- `h` 是 Doomn't 加的上一頁（X 只有 g h）。圖片檢視（/photo/N，也是 aria-modal）開著時 h 可以關掉它；其他視窗、選單開著時不動作。
+- 貼文頁貼文本身的按鈕列：`reply, retweet, like, bookmark, （分享，沒有 data-testid）`；已按過是 `unlike`／`removeBookmark`／`unretweet`。
+- 測試：Vimium 攔走 j／k，按 i 之後它的提示框（iframe）又會擋住 Claude in Chrome（Cannot access a chrome-extension:// URL），
+  所以是暫時拿掉 isTrusted 檢查、用模擬按鍵測的（測完已還原）。l、b 會真的按讚／存書籤，沒有實際按過，只確認按鈕找得到。

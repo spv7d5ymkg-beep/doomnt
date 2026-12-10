@@ -2544,6 +2544,7 @@
     hideMedia();
     applyCuts();
     applyLook();
+    kMark();
     try {
       convertNative();
     } catch (err) {
@@ -2710,6 +2711,163 @@
   document.addEventListener("click", schedule, true);
   document.addEventListener("visibilitychange", schedule);
   window.addEventListener("resize", schedule);
+  // ---------- X 的鍵盤快速鍵用在 Doomn't 的卡片上（2026-12-10 使用者要的） ----------
+  // X 的 j／k／Enter、l／r／t／b／s／u／x／o、. 都是對「X 自己清單裡選中的貼文」做的，清單藏起來就沒反應，所以這裡自己接。
+  // h 是 Doomn't 自己加的：上一頁（使用者 2026-12-10 要的；X 沒有單獨用 h）。
+  // 其他鍵（n、/、?、g 開頭的換頁）不碰，X 照常處理。Vimium 開著時要先按 i（insert mode），不然按鍵到不了頁面。
+  // - j／k：選下一則／上一則（data-xc-sel，外框），捲到分頁列下面。貼文頁：上層貼文、貼文本身、回覆排成一列。
+  // - 卡片沒有按讚等按鈕：l 等先打開那則貼文，等 X 畫出「那一則」（編號要對）再按 X 自己的按鈕（kRun）。
+  //   從卡片按 l／b 時已經按過讚／存過就不動（不會變成收回）；已經在那則貼文上就跟 X 一樣是切換。
+  //   t、s、u、x 只打開 X 的選單或視窗，最後一步使用者自己按。
+  // - 只在沒有游標在輸入框、沒有視窗或選單開著、沒有按 Cmd／Ctrl／Alt 時動作；g、a 之後 1 秒內的下一個鍵留給 X（g l 是「喜歡的內容」）。
+  const K_TOP = 65; // 分頁列的高度加一點
+  const K_WAIT_MS = 10000; // 等 X 畫出貼文最多這麼久
+  const kSel = new Map(); // 哪裡（kPlace）→ 選中的貼文 ID
+  const kPlace = () => focalId() || shownKey || "";
+  const kFocal = () => {
+    const id = focalId();
+    return (id && [...document.querySelectorAll('article[data-testid="tweet"]')].find((a) => postId(a) === id && a.checkVisibility())) || null;
+  };
+  function kItems() {
+    const cards = (sel) => [...document.querySelectorAll(sel)].filter((c) => c.checkVisibility()).map((c) => ({ id: c.dataset.id, el: c, card: true }));
+    if (focalId()) {
+      if (!tShown) return [];
+      const f = kFocal();
+      return [...cards("#xc-tanc .xc-post"), ...(f ? [{ id: focalId(), el: f, card: false }] : []), ...cards("#xc-treplies .xc-post")];
+    }
+    return shownKey ? cards("#xc-feed > .xc-post") : [];
+  }
+  // 選中的那一則：貼文頁還沒選過就是貼文本身
+  function kCurrent(items) {
+    const id = kSel.get(kPlace());
+    return items.find((it) => it.id === id) || (id ? null : items.find((it) => !it.card)) || null;
+  }
+  // 外框：卡片會重畫、X 的貼文會換掉，每次 update 都重標
+  function kMark() {
+    const id = kSel.get(kPlace());
+    const cur = id ? kItems().find((it) => it.id === id) : null;
+    for (const e of document.querySelectorAll("[data-xc-sel]")) if (!cur || e !== cur.el) e.removeAttribute("data-xc-sel");
+    if (cur && !cur.el.hasAttribute("data-xc-sel")) cur.el.setAttribute("data-xc-sel", "");
+  }
+  function kScroll(y) {
+    userScrolled = Date.now(); // 從貼文回來還在捲回原位的話，停
+    restoreTo = null;
+    window.scrollTo({ top: Math.max(0, y), behavior: "instant" });
+  }
+  function kMove(items, dir) {
+    const top = (it) => it.el.getBoundingClientRect().top;
+    const cur = kCurrent(items);
+    const r = cur && cur.el.getBoundingClientRect();
+    let next;
+    if (cur && r.bottom > 0 && r.top < window.innerHeight) next = items[items.indexOf(cur) + dir];
+    else next = dir > 0 ? items.find((it) => top(it) >= K_TOP - 5) || items[items.length - 1] : items.filter((it) => top(it) < K_TOP - 5).pop() || items[0];
+    // 到頭了：往上捲到最上面、往下捲到最下面（上一頁／下一頁按鈕）
+    if (!next) return kScroll(dir > 0 ? document.documentElement.scrollHeight : 0);
+    kSel.set(kPlace(), next.id);
+    const a = document.activeElement;
+    if (a && a !== document.body) a.blur(); // 焦點還在別的連結、按鈕上的話，Enter 會按到它
+    kMark();
+    kScroll(window.scrollY + top(next) - K_TOP);
+  }
+  // X 自己的按鈕：art 是貼文頁的貼文本身，same 是使用者本來就在這則上。回傳要按的、"done"（不用按）或 null（還沒畫出來）
+  function kButton(art, key, same) {
+    const bar = own(art, '[role="group"]').find((g) => g.querySelector('[data-testid="reply"]'));
+    if (key === "o") return own(art, 'a[href*="/photo/1"]')[0] || null;
+    if (key === "u" || key === "x") return own(art, '[data-testid="caret"]')[0] || null;
+    if (!bar) return null;
+    const one = (id) => bar.querySelector('[data-testid="' + id + '"]');
+    if (key === "l" || key === "b") {
+      const [on, off] = key === "l" ? ["like", "unlike"] : ["bookmark", "removeBookmark"];
+      return one(on) || (one(off) ? (same ? one(off) : "done") : null);
+    }
+    if (key === "t") return one("retweet") || one("unretweet");
+    if (key === "r") return one("reply");
+    // 分享：這一排最後一顆，X 沒給 data-testid
+    const last = [...bar.querySelectorAll("button")].pop();
+    return last && !last.dataset.testid ? last : null;
+  }
+  let kJob = null; // 等著按的：{ id, key, same, until, timer }
+  function kCancel() {
+    if (kJob) clearInterval(kJob.timer);
+    kJob = null;
+  }
+  function kRun() {
+    const j = kJob;
+    if (!j) return;
+    if (Date.now() > j.until || focalId() !== j.id) return kCancel(); // 太久，或已經換到別的地方
+    const art = kFocal();
+    const b = art && kButton(art, j.key, j.same);
+    if (!b) return;
+    kCancel();
+    if (b !== "done") b.click();
+  }
+  function kAct(it, key) {
+    kCancel();
+    if (it.card) openHref(it.el.getAttribute("href"));
+    kJob = { id: it.id, key, same: !it.card, until: Date.now() + K_WAIT_MS, timer: setInterval(kRun, 100) };
+    if (!it.card) kRun();
+  }
+  // 使用者自己按了別的地方：不要再替他按
+  window.addEventListener("mousedown", kCancel, true);
+  const K_TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]';
+  let kPrefix = 0;
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (dead || !e.isTrusted || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const tgt = e.composedPath()[0];
+      if (tgt && tgt.closest && tgt.closest(K_TYPING)) return;
+      const key = e.key;
+      const photo = /\/(photo|video)\/\d+/.test(location.pathname); // X 的圖片檢視也是 aria-modal，h 可以關掉它
+      if (document.querySelector('[role="menu"]') || (document.querySelector('[aria-modal="true"]') && !(photo && key === "h"))) return;
+      const afterPrefix = Date.now() - kPrefix < 1000;
+      kPrefix = !afterPrefix && (key === "g" || key === "a") ? Date.now() : 0;
+      if (afterPrefix || kPrefix || !/^([hjkolrtbsux.]|Enter)$/.test(key)) return;
+      // h：上一頁（X 的每一頁都可以）。首頁不動，才不會離開 X；新分頁直接開的沒有上一頁，就回首頁
+      if (key === "h") {
+        if (isHome()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.repeat) return;
+        kCancel();
+        if (history.length > 1) history.back();
+        else goTo("/home");
+        return;
+      }
+      const items = kItems();
+      if (!items.length) return; // 不是 Doomn't 畫的頁面（通知等）：照 X 原本的
+      const cur = kCurrent(items);
+      const take = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      if (key === "j" || key === "k") {
+        take();
+        kMove(items, key === "j" ? 1 : -1);
+        return;
+      }
+      if (key === ".") {
+        const b = shownKey && (document.querySelector('#xc-pager [data-go="0"]:not(:disabled)') || document.querySelector("#xc-feed > .xc-feed-msg:first-child button"));
+        if (!b || e.repeat) return;
+        take();
+        b.click();
+        return;
+      }
+      if (!cur) return;
+      if (key === "Enter") {
+        // 焦點在別的連結、按鈕上（用 Tab 移過去的）：Enter 是按它
+        const a = document.activeElement;
+        if (!cur.card || (a && a !== document.body && a !== document.documentElement)) return;
+        take();
+        if (!e.repeat) openHref(cur.el.getAttribute("href"));
+        return;
+      }
+      take();
+      if (!e.repeat) kAct(cur, key);
+    },
+    true,
+  );
+
   doomntI18n.onChange(() => {
     feedSig = "";
     update();

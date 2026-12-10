@@ -701,3 +701,11 @@ html.xc-hide-drawers [data-testid="GrokDrawer"],
 html.xc-hide-drawers [data-testid="chat-drawer-root"] {
   display: none !important;
 }
+
+/* 鍵盤快速鍵 j／k 選中的那一則（content.js 的 kMark）：外框，不佔位置 */
+.xc-post[data-xc-sel],
+article[data-xc-sel] {
+  outline: 2px solid rgb(29, 155, 240) !important;
+  outline-offset: -2px;
+  border-radius: 16px;
+}
