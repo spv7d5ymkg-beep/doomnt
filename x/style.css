@@ -12,6 +12,21 @@
   overflow: clip !important;
   clip-path: inset(var(--xc-from) 0 0 0) !important;
 }
+/* 新貼文的按鈕（content.js 的 drawCool）：第 2 頁以後不顯示；冷卻中後面寫倒數 */
+html.xc-later [role="status"]:has([data-testid="pillLabel"]) {
+  display: none !important;
+}
+[data-xc-cool] {
+  cursor: default !important;
+  opacity: 0.6 !important;
+}
+[data-xc-cool]::after {
+  content: attr(data-xc-cool);
+  margin-left: 8px;
+  color: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 /* 關掉演算法推薦：首頁還停在「為你推薦」、正要換到「追蹤中」時，清單先不顯示 */
 html.xc-noalgo.xc-foryou [data-testid="primaryColumn"] section {
   visibility: hidden !important;

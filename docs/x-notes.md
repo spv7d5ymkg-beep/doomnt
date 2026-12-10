@@ -494,3 +494,12 @@
 - X 從貼文回來時最晚 3.7 秒還會自己改一次捲動位置 → restoreScroll 守 4.5 秒。
 - X 的 j／k 會選到被裁掉的貼文，而且 X 記著自己選的（改焦點沒用）→ 頁尾、頁首擋下 j／k，選到頁外時擋下 l 等動作鍵（pageKey）。
 - 譯文：X 自己會附一些（「Translated from…」），剩下的由 translateNative 放在 tweetText 後面；引用的貼文不翻（拿不到 ID）。
+
+## 貼文跳動、新貼文 5 分鐘一次（3.1.0，2026-12-10）
+
+- 捲動時畫面跳走 620px 再跳回：貼文剛放進頁面時圖片只是空框（`a[href*="/photo/"] > div > div[style*="padding-bottom"]`），
+  還沒有 tweetPhoto 標記，沒被藏到，X 量到多 620px、scrollBy，之後再捲回來。空框也算圖片就好了（scanArticle）。
+- 第 2 頁以後上面插入新貼文：margin 補了一次，X 又 scrollBy 同樣的距離 → x/hook.js 包住 window.scrollBy，扣掉已經補的（doomnt-scrollby 事件、data-doomnt-owed）。
+- 新貼文的藍色按鈕：`[role="status"] button [data-testid="pillLabel"]`，在最上面時 X 把它 aria-hidden 移出畫面，往上捲才出現。
+- 冷卻時間記在 localStorage 的 doomntXRefreshAt（所有 X 分頁共用）。
+- 測試重新整理太多次，X 會回「Something went wrong」。

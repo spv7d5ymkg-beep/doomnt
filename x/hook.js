@@ -80,6 +80,18 @@
     };
   }
 
+  // X 的清單上面變高時會 window.scrollBy 讓畫面不動；分頁時 x/content.js 已經補過（data-doomnt-owed），扣掉，不然會修過頭、貼文跳一下
+  const origBy = window.scrollBy;
+  window.scrollBy = function (x, y) {
+    document.dispatchEvent(new CustomEvent("doomnt-scrollby"));
+    const owed = parseFloat(document.documentElement.dataset.doomntOwed) || 0;
+    if (owed && arguments.length === 2 && typeof y === "number" && y * owed > 0) {
+      y -= Math.sign(y) * Math.min(Math.abs(y), Math.abs(owed));
+      return origBy.call(window, x, y);
+    }
+    return origBy.apply(window, arguments);
+  };
+
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || typeof e.data !== "object") return;
     const d = e.data;

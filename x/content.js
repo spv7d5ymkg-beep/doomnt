@@ -737,6 +737,12 @@
     const n = pageSize;
     while (v.page > 0 && v.order.length <= v.page * n) v.page--;
     const start = v.page ? v.top.get(v.order[v.page * n]) : 0;
+    // 這一頁的開頭在 X 的清單裡移了多少（上面插入新貼文等）：margin 已經補回來了，X 自己也會 scrollBy 同樣的距離，要扣掉（見 doomnt-scrollby）
+    if (v.page && v.last && v.last.page === v.page && v.last.list === list && Math.abs(start - v.last.start) > 1) {
+      const now = Date.now();
+      owed = { px: (now - owed.at < 500 ? owed.px : 0) + start - v.last.start, at: now };
+    }
+    v.last = { page: v.page, list, start };
     const nextId = v.order[(v.page + 1) * n];
     const end = nextId !== undefined ? v.top.get(nextId) : v.bottom;
     if (v.order.length) {
@@ -799,6 +805,14 @@
     }
     return strayed && /^([lrtbsuxo]|Enter)$/.test(key);
   }
+  // X 要 scrollBy 修正位置（x/hook.js 同步通知）：把 margin 已經補掉的距離寫在 <html> 上，x/hook.js 扣掉再捲
+  let owed = { px: 0, at: 0 };
+  document.addEventListener("doomnt-scrollby", () => {
+    if (dead) return;
+    syncPages();
+    root.dataset.doomntOwed = String(shown && Date.now() - owed.at < 500 ? owed.px : 0);
+    owed = { px: 0, at: 0 };
+  });
   // 分頁按鈕：放在 X 的清單（section）後面
   let pager = null;
   let pagerSig = "";
@@ -813,7 +827,7 @@
     const top = paged.getBoundingClientRect().top + window.scrollY + (parseFloat(paged.style.getPropertyValue("--xc-from")) || 0) - PAGE_TOP;
     v.y = top < 120 ? 0 : top;
     window.scrollTo({ top: v.y, behavior: "instant" });
-    restoreScroll(v.y); // X 會依它自己的想法修正捲動位置：捲回來
+    restoreScroll(v.y, 1500); // X 會依它自己的想法修正捲動位置：捲回來
     // 捲動位置沒變的話沒有 scroll 事件，X 不會畫新的這一段：自己發一個
     window.dispatchEvent(new Event("scroll"));
     requestAnimationFrame(() => window.dispatchEvent(new Event("scroll")));
@@ -880,20 +894,91 @@
     next.disabled = !nextOk;
   }
 
+  // ---------- 新貼文：只在第 1 頁顯示藍色按鈕，5 分鐘最多載入一次（使用者 2026-12-10 要的） ----------
+  // X 有兩種按鈕：浮在上面的藍色按鈕（pillLabel）、清單最上面那一格「顯示 N 則貼文」（沒有 article、只有一個 button）。
+  // 第 2 頁以後藍色按鈕不顯示（style.css 的 html.xc-later；那一格本來就被裁掉了）。
+  // 冷卻中按鈕後面寫倒數（data-xc-cool），按了沒反應；按「.」、再按一次 Home 或目前的分頁（X 也會載入新貼文）同樣擋下。
+  // 從這個分頁第一次打開清單、或任何分頁最近一次載入新貼文開始算（後者存在 localStorage，重新整理也照著等）
+  const COOL_MS = 5 * 60 * 1000;
+  const COOL_KEY = "doomntXRefreshAt";
+  let openedAt = 0;
+  function coolLeft() {
+    let at = openedAt;
+    try {
+      const saved = +localStorage.getItem(COOL_KEY) || 0;
+      if (saved <= Date.now()) at = Math.max(at, saved);
+    } catch {}
+    return Math.max(0, at + COOL_MS - Date.now());
+  }
+  function refreshed() {
+    openedAt = Date.now();
+    try {
+      localStorage.setItem(COOL_KEY, String(openedAt));
+    } catch {}
+  }
+  function newPostButtons() {
+    const out = [...document.querySelectorAll('[data-testid="pillLabel"]')].map((p) => p.closest('button, [role="button"]')).filter(Boolean);
+    if (paged && paged.isConnected)
+      for (const c of paged.children) {
+        if (cellTop(c) !== 0 || c.querySelector("article")) continue;
+        const b = c.querySelectorAll("button");
+        if (b.length === 1) out.push(b[0]);
+      }
+    return out;
+  }
+  function drawCool(v) {
+    if (v && !openedAt) openedAt = Date.now();
+    setClass(root, "xc-later", !!v && v.page > 0);
+    const left = v ? Math.ceil(coolLeft() / 1000) : 0;
+    const text = left ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "";
+    const buttons = v ? newPostButtons() : [];
+    for (const b of document.querySelectorAll("[data-xc-cool]")) if (!text || !buttons.includes(b)) b.removeAttribute("data-xc-cool");
+    if (text)
+      for (const b of buttons) if (b.getAttribute("data-xc-cool") !== text) b.setAttribute("data-xc-cool", text);
+  }
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (dead || !shown || !e.target.closest) return;
+      const btn = newPostButtons().find((b) => b.contains(e.target));
+      const again =
+        !btn &&
+        isHome() &&
+        !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) &&
+        (e.target.closest('[role="tab"][aria-selected="true"]') || e.target.closest('header[role="banner"] a[href="/home"]'));
+      if (!btn && !again) return;
+      if (!coolLeft()) {
+        refreshed();
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (again) goPage(-shown.page); // 回到第 1 頁最上面，只是不載入新的
+    },
+    true,
+  );
+  // 「.」：第 2 頁以後或冷卻中就擋下（鍵盤快速鍵那裡叫）
+  function coolKey(key) {
+    if (key !== "." || !shown) return false;
+    if (shown.page > 0 || coolLeft()) return true;
+    refreshed();
+    return false;
+  }
+
   // ---------- 捲動位置 ----------
   // 從貼文按上一頁回來：捲回原本的位置。X 自己也會把捲動設回它記的位置，時間不一定，所以 4.5 秒內（量到最晚 3.7 秒）被捲走就捲回來；使用者自己動了就停
   let userScrolled = 0;
   for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) window.addEventListener(ev, () => (userScrolled = Date.now()), { passive: true, capture: true });
   let restoreTo = null; // { y, start, until }
-  function restoreScroll(y) {
+  function restoreScroll(y, ms = 4500) {
     const start = Date.now();
-    const me = (restoreTo = { y, start, until: start + 4500 });
+    const me = (restoreTo = { y, start, until: start + ms });
     if (Math.abs(window.scrollY - y) > 20) window.scrollTo(0, y);
-    for (const ms of [100, 300, 600, 1000, 1500, 2500, 3500, 4500]) {
+    for (const at of [100, 300, 600, 1000, 1500, 2500, 3500, 4500]) {
       setTimeout(() => {
-        if (restoreTo !== me || userScrolled > start) return;
+        if (at > ms || restoreTo !== me || userScrolled > start) return;
         if (Math.abs(window.scrollY - y) > 20) window.scrollTo(0, y);
-      }, ms);
+      }, at);
     }
   }
   // Vimium 等鍵盤捲動外掛會把 j／k 的 keydown 攔下來，上面的 keydown 收不到，所以也看捲動本身：
@@ -1080,8 +1165,10 @@
       else if (card.querySelector('[data-testid="card.layoutLarge.media"]')) add(card, [EMOJI_LINK]);
     }
     const seen = new Set();
-    for (const m of art.querySelectorAll(MEDIA_SEL)) {
-      if (m.closest('[data-testid="card.wrapper"]')) continue;
+    // 貼文剛放進頁面時圖片、影片只是空框（padding-bottom: 66.9% 撐出高度，還沒有 tweetPhoto 等標記），X 這時就量高度，所以也要藏
+    // （2026-12-10 量到：漏了它，X 先量到多 620px，捲動時畫面跳走再跳回來）。頭像也是這種框，排除
+    for (const m of art.querySelectorAll(MEDIA_SEL + ', a[href*="/photo/"], a[href*="/video/"], div[style*="padding-bottom"]')) {
+      if (m.closest('[data-testid="card.wrapper"], [data-testid="Tweet-User-Avatar"], [data-testid^="UserAvatar"], [data-testid="tweetText"], [data-testid="User-Name"]')) continue;
       const box = mediaBox(m, art);
       if (seen.has(box)) continue;
       seen.add(box);
@@ -1408,6 +1495,7 @@
       console.error("[Doomn't] pages", err);
     }
     markSeen(v);
+    drawCool(v);
     applyLook();
     try {
       convertNative();
@@ -1563,7 +1651,7 @@
         return;
       }
       if (afterPrefix || kPrefix) return;
-      if (pageKey(key)) {
+      if (pageKey(key) || coolKey(key)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
