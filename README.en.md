@@ -35,7 +35,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram. It hid
 ## X
 
 - Post lists are X's own (with its Like, Reply and Repost buttons), split into pages: 10 or 30 posts per page (pick in the toolbar popup) with "« First / ← Previous / Next →" instead of endless scrolling. Next waits 5 seconds (click again to cancel). This covers every Home tab, profiles, Lists, bookmarks, search results, news stories and Global Trending. Going back from a post returns you to the same page and position
-- New posts (the blue pill, "Show N posts", `.`, or clicking Home or the current tab again) load at most once every 5 minutes, with a countdown on the button; the blue pill shows only on page 1
+- New posts ("Show N posts", `.`, or clicking Home or the current tab again) load at most once every 5 minutes; a fixed row above the home feed shows the countdown, and X's floating blue pill is hidden
 - Images, videos and large link previews in lists and replies become a small tag after the time (img, img×3 for several, vid, link); hover for a small preview, or open the post to see it in full
 - Following draws a line where you stopped last time ("You read up to here"); older posts below it fade. There is no line on your first visit
 - "Turn off algorithmic feeds" (on by default, can be switched off in the toolbar popup): Home's For You tab is hidden and Home always opens on Following; Explore keeps only the search box, and trends, news stories and Global Trending are gone (opening one takes you to Explore). Replies under posts stay

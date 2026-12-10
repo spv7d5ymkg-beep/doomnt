@@ -84,6 +84,8 @@
   const origBy = window.scrollBy;
   window.scrollBy = function (x, y) {
     document.dispatchEvent(new CustomEvent("doomnt-scrollby"));
+    // 剛切到首頁的分頁、還在最上面：X 會捲走再捲回來，整個不要
+    if (document.documentElement.dataset.doomntOwed === "all") return;
     const owed = parseFloat(document.documentElement.dataset.doomntOwed) || 0;
     if (owed && arguments.length === 2 && typeof y === "number" && y * owed > 0) {
       y -= Math.sign(y) * Math.min(Math.abs(y), Math.abs(owed));

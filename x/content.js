@@ -612,7 +612,7 @@
       if (!list) return null;
       const i = [...list.querySelectorAll('[role="tab"]')].findIndex((x) => x.getAttribute("aria-selected") === "true");
       if (i < 0 || (i === 0 && noAlgo)) return null; // 關掉演算法推薦：update() 會切到「追蹤中」
-      return { key: "home|" + i, following: i === 1 };
+      return { key: "home|" + i, home: true, following: i === 1 };
     }
     if (storyId()) return { key: "story|" + p };
     if (GLOBAL_RE.test(p)) return { key: "global|" + p };
@@ -687,13 +687,26 @@
     return seen;
   }
   let paged = null; // 裁著的容器
+  let listAt = 0; // 這個容器什麼時候出現的
+  // X 移動格子只改 style，外面的 MutationObserver 只看增減：另外看，才能在畫出來之前跟著裁
+  const moves = new MutationObserver((records) => {
+    if (!dead && records.some((r) => r.target.parentElement === paged)) syncPages();
+  });
   function clearPages() {
     if (paged) {
       paged.removeAttribute("data-xc-page");
+      paged.removeAttribute("data-xc-loose");
       for (const k of ["--xc-from", "--xc-to"]) paged.style.removeProperty(k);
     }
     paged = null;
+    moves.disconnect();
+    if (newBar && newBar.isConnected) newBar.remove();
     if (pager && pager.isConnected) pager.remove();
+  }
+  // 清單裡緊接在下面的那一格
+  function nextCell(list, cell) {
+    const all = cellsInOrder(list);
+    return all[all.indexOf(cell) + 1];
   }
   function setVar(e, k, n) {
     const s = Math.round(n) + "px";
@@ -716,6 +729,7 @@
     }
     let v = views.get(info.key);
     if (!v) views.set(info.key, (v = { key: info.key, page: 0, order: [], top: new Map(), bottom: 0, y: 0 }));
+    v.home = !!info.home;
     v.following = !!info.following;
     const arrived = shown !== v;
     if (arrived) {
@@ -731,14 +745,21 @@
       }
     }
     if (paged && paged !== list) clearPages();
+    if (paged !== list) {
+      listAt = Date.now();
+      moves.disconnect();
+      moves.observe(list, { attributes: true, attributeFilter: ["style"], subtree: true });
+    }
     paged = list;
     const seen = scanCells(v, list);
     v.seen = seen;
     const n = pageSize;
     while (v.page > 0 && v.order.length <= v.page * n) v.page--;
-    const start = v.page ? v.top.get(v.order[v.page * n]) : 0;
+    // 首頁的第 1 頁也從第一則貼文開始露出：X 在上面塞「顯示 N 則貼文」那一列時先估 100px、再縮成 0、再變 48px，貼文會晃三次
+    // （2026-12-10 量到）。那一列裁掉，改由清單上面固定高度的 #xc-new 顯示（drawNew）
+    const start = v.page || (v.home && v.order.length) ? v.top.get(v.order[v.page * n]) : 0;
     // 這一頁的開頭在 X 的清單裡移了多少（上面插入新貼文等）：margin 已經補回來了，X 自己也會 scrollBy 同樣的距離，要扣掉（見 doomnt-scrollby）
-    if (v.page && v.last && v.last.page === v.page && v.last.list === list && Math.abs(start - v.last.start) > 1) {
+    if (v.last && v.last.page === v.page && v.last.list === list && Math.abs(start - v.last.start) > 1) {
       const now = Date.now();
       owed = { px: (now - owed.at < 500 ? owed.px : 0) + start - v.last.start, at: now };
     }
@@ -750,7 +771,16 @@
       setVar(list, "--xc-from", start);
       setVar(list, "--xc-to", Math.max(end, start + 1));
     }
+    // 剛出現的清單：X 先用估的高度排格子，約 0.1 秒後才照真的高度排，貼文會跳一下。排好前先不顯示
+    const loose =
+      Date.now() - listAt < 600 &&
+      seen.some((s, i) => {
+        const next = s.cell && seen[i + 1];
+        return next && next.top < window.innerHeight + start && Math.abs(s.top + s.cell.offsetHeight - next.top) > 2 && next.cell === nextCell(list, s.cell);
+      });
+    if (list.hasAttribute("data-xc-loose") !== loose) list.toggleAttribute("data-xc-loose", loose);
     drawPager(v, sec, nextId !== undefined);
+    drawNew(v, sec);
     if (v.back !== undefined && v.order.length) {
       const y = v.back;
       delete v.back;
@@ -810,7 +840,8 @@
   document.addEventListener("doomnt-scrollby", () => {
     if (dead) return;
     syncPages();
-    root.dataset.doomntOwed = String(shown && Date.now() - owed.at < 500 ? owed.px : 0);
+    const fresh = shown && shown.home && !shown.page && !restoreTo && window.scrollY < 2 && userScrolled < listAt && Date.now() - listAt < 1500;
+    root.dataset.doomntOwed = fresh ? "all" : String(shown && Date.now() - owed.at < 500 ? owed.px : 0);
     owed = { px: 0, at: 0 };
   });
   // 分頁按鈕：放在 X 的清單（section）後面
@@ -825,7 +856,7 @@
     syncPages();
     // 捲到清單的開頭（首頁、搜尋就是最上面；個人頁是分頁列下面）
     const top = paged.getBoundingClientRect().top + window.scrollY + (parseFloat(paged.style.getPropertyValue("--xc-from")) || 0) - PAGE_TOP;
-    v.y = top < 120 ? 0 : top;
+    v.y = top < 120 || v.home ? 0 : top;
     window.scrollTo({ top: v.y, behavior: "instant" });
     restoreScroll(v.y, 1500); // X 會依它自己的想法修正捲動位置：捲回來
     // 捲動位置沒變的話沒有 scroll 事件，X 不會畫新的這一段：自己發一個
@@ -895,9 +926,9 @@
   }
 
   // ---------- 新貼文：只在第 1 頁顯示藍色按鈕，5 分鐘最多載入一次（使用者 2026-12-10 要的） ----------
-  // X 有兩種按鈕：浮在上面的藍色按鈕（pillLabel）、清單最上面那一格「顯示 N 則貼文」（沒有 article、只有一個 button）。
-  // 第 2 頁以後藍色按鈕不顯示（style.css 的 html.xc-later；那一格本來就被裁掉了）。
-  // 冷卻中按鈕後面寫倒數（data-xc-cool），按了沒反應；按「.」、再按一次 Home 或目前的分頁（X 也會載入新貼文）同樣擋下。
+  // X 有兩種按鈕：浮在上面的藍色按鈕（pillLabel，一律藏起來，使用者 2026-12-10 要的）、清單最上面那一格「顯示 N 則貼文」
+  // （沒有 article、只有一個 button；被裁掉，見 syncPages）。首頁第 1 頁的清單上面固定有一列 #xc-new 代替它，高度不變，貼文才不會動。
+  // 冷卻中寫倒數，按了沒反應；按「.」、再按一次 Home 或目前的分頁（X 也會載入新貼文）同樣擋下。
   // 從這個分頁第一次打開清單、或任何分頁最近一次載入新貼文開始算（後者存在 localStorage，重新整理也照著等）
   const COOL_MS = 5 * 60 * 1000;
   const COOL_KEY = "doomntXRefreshAt";
@@ -916,31 +947,50 @@
       localStorage.setItem(COOL_KEY, String(openedAt));
     } catch {}
   }
-  function newPostButtons() {
-    const out = [...document.querySelectorAll('[data-testid="pillLabel"]')].map((p) => p.closest('button, [role="button"]')).filter(Boolean);
-    if (paged && paged.isConnected)
-      for (const c of paged.children) {
-        if (cellTop(c) !== 0 || c.querySelector("article")) continue;
-        const b = c.querySelectorAll("button");
-        if (b.length === 1) out.push(b[0]);
-      }
-    return out;
+  // X 那一列裡的按鈕（沒有就是 null）
+  function newPostButton() {
+    if (!paged || !paged.isConnected) return null;
+    for (const c of paged.children) {
+      if (cellTop(c) !== 0 || c.querySelector("article")) continue;
+      const b = c.querySelectorAll("button");
+      if (b.length === 1) return b[0];
+    }
+    return null;
   }
-  function drawCool(v) {
-    if (v && !openedAt) openedAt = Date.now();
-    setClass(root, "xc-later", !!v && v.page > 0);
-    const left = v ? Math.ceil(coolLeft() / 1000) : 0;
-    const text = left ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "";
-    const buttons = v ? newPostButtons() : [];
-    for (const b of document.querySelectorAll("[data-xc-cool]")) if (!text || !buttons.includes(b)) b.removeAttribute("data-xc-cool");
-    if (text)
-      for (const b of buttons) if (b.getAttribute("data-xc-cool") !== text) b.setAttribute("data-xc-cool", text);
+  let newBar = null;
+  function drawNew(v, sec) {
+    if (v.order.length && !openedAt) openedAt = Date.now();
+    if (!v.home || v.page > 0 || !v.order.length) {
+      if (newBar && newBar.isConnected) newBar.remove();
+      return;
+    }
+    if (!newBar) {
+      newBar = el("button");
+      newBar.id = "xc-new";
+      newBar.type = "button";
+      newBar.addEventListener("click", () => newPostButton()?.click());
+      setInterval(() => {
+        if (!dead && newBar.isConnected && shown) drawNew(shown, newBar.nextElementSibling);
+      }, 500);
+    }
+    if (sec && sec.previousElementSibling !== newBar) sec.before(newBar);
+    const b = newPostButton();
+    // 捲到下面時 X 會把那一列拿掉，不代表沒有了：捲到上面才更新
+    if (b) v.news = b.textContent.trim();
+    else if (window.scrollY < 300) v.news = "";
+    const left = Math.ceil(coolLeft() / 1000);
+    const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+    const text = v.news ? v.news + (left ? " · " + time : "") : left ? t("xNewIn", { t: time }) : t("xNewNone");
+    if (newBar.textContent !== text) newBar.textContent = text;
+    const off = !!left || !v.news;
+    if (newBar.disabled !== off) newBar.disabled = off;
   }
   document.addEventListener(
     "click",
     (e) => {
       if (dead || !shown || !e.target.closest) return;
-      const btn = newPostButtons().find((b) => b.contains(e.target));
+      const row = newPostButton();
+      const btn = row && row.contains(e.target) ? row : e.target.closest('button:has([data-testid="pillLabel"])');
       const again =
         !btn &&
         isHome() &&
@@ -1495,7 +1545,6 @@
       console.error("[Doomn't] pages", err);
     }
     markSeen(v);
-    drawCool(v);
     applyLook();
     try {
       convertNative();

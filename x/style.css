@@ -12,20 +12,34 @@
   overflow: clip !important;
   clip-path: inset(var(--xc-from) 0 0 0) !important;
 }
-/* 新貼文的按鈕（content.js 的 drawCool）：第 2 頁以後不顯示；冷卻中後面寫倒數 */
-html.xc-later [role="status"]:has([data-testid="pillLabel"]) {
+[data-xc-loose] {
+  visibility: hidden !important;
+}
+/* X 浮在上面的新貼文藍色按鈕：不顯示。代替它的是清單上面固定的一列（content.js 的 drawNew），高度固定，貼文才不會被推動 */
+[role="status"]:has([data-testid="pillLabel"]) {
   display: none !important;
 }
-[data-xc-cool] {
-  cursor: default !important;
-  opacity: 0.6 !important;
-}
-[data-xc-cool]::after {
-  content: attr(data-xc-cool);
-  margin-left: 8px;
-  color: inherit;
-  font-size: 13px;
+#xc-new {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid rgb(56, 68, 77);
+  background: transparent;
+  text-align: center;
+  color: rgb(29, 155, 240);
+  font-family: inherit;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#xc-new:hover:not(:disabled) {
+  background: rgba(29, 155, 240, 0.1);
+}
+#xc-new:disabled {
+  color: rgb(136, 153, 166);
+  cursor: default;
 }
 /* 關掉演算法推薦：首頁還停在「為你推薦」、正要換到「追蹤中」時，清單先不顯示 */
 html.xc-noalgo.xc-foryou [data-testid="primaryColumn"] section {

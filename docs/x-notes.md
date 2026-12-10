@@ -503,3 +503,11 @@
 - 新貼文的藍色按鈕：`[role="status"] button [data-testid="pillLabel"]`，在最上面時 X 把它 aria-hidden 移出畫面，往上捲才出現。
 - 冷卻時間記在 localStorage 的 doomntXRefreshAt（所有 X 分頁共用）。
 - 測試重新整理太多次，X 會回「Something went wrong」。
+
+## 捲到最上面、切分頁時的跳動（3.3.0，2026-12-10）
+
+- 捲到最上面時 X 才塞進「Show N posts」那一列，高度 100 → 0 → 48px，貼文晃三次（中間兩次只改 style，childList 的 observer 看不到，
+  所以另外用 `moves` 看格子的 style）。那一列改成裁掉，清單上面固定一列 48px 的 #xc-new 代替，按它等於按 X 那一列。
+- 藍色按鈕（pillLabel）按了只會回到最上面，要再按「Show N posts」才會載入，所以直接藏起來。
+- 第一次載入的分頁：X 先用估的高度（每則 250px）排，約 0.1 秒後改正 → 排好前 data-xc-loose 先不顯示。
+- 切回看過的分頁：X scrollBy 175 再 -223 → 剛切過去 1.5 秒內、還在最上面時 x/hook.js 不執行 scrollBy（data-doomnt-owed="all"）。
