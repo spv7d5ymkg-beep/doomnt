@@ -1,4 +1,4 @@
-/* 灰階模式（common/gray.js 在開關開啟時加上 html.doomnt-gray）：只有內容變黑白——影片、貼文的圖片與文字、附件、連結預覽圖。
+/* 灰階模式（common/gray.js 在開關開啟時加上 html.doomnt-gray）：只有內容變黑白——影片、貼文的圖片、附件、連結預覽圖。文字和裡面的表情符號維持彩色（使用者 2026-12-11 要的）。
    介面和頭像維持彩色（使用者 2026-12-10 要的）。濾鏡一律放在圖片、影片自己身上，不放在外層：
    外層的濾鏡會連裡面的按鈕、頭像一起變黑白，也會弄亂 position: fixed */
 
@@ -19,8 +19,7 @@ html.doomnt-gray .igc-tile > img,
 html.doomnt-gray div[style*="padding-bottom"] > img,
 html.doomnt-gray img[data-doomnt-gray],
 
-/* X：貼文文字、圖片、連結預覽、大圖檢視 */
-html.doomnt-gray [data-testid="tweetText"],
+/* X：圖片、影片、連結預覽、大圖檢視 */
 html.doomnt-gray :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="card.wrapper"], [data-testid="article-cover-image"], [data-testid="swipe-to-dismiss"]) :is(img, [style*="background-image"]),
 html.doomnt-gray a:is([href*="/photo/"], [href*="/video/"]):not([data-testid^="UserAvatar"] *) :is(img, [style*="background-image"]) {
   filter: grayscale(1) !important;

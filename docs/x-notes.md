@@ -534,3 +534,18 @@
 - 從貼文按上一頁卡 0.35～0.76 秒：convertNative 對每一格叫 checkVisibility（逼瀏覽器重排）→ 只看 lang 是 zh／ja 的。修完剩 0.3 秒左右是 X 自己的。
 - GIF 按播放沒反應：播放鍵不在影片那一層 → hook.js 改看按的位置在不在影片範圍裡。
 - 模糊時捲動每格 17ms（60fps），沒有變慢。
+
+## 重新整理不能繞過 5 分鐘、載入時的閃動（3.9.0，2026-12-11）
+
+- 首頁第一份貼文：XHR POST graphql HomeTimeline／HomeLatestTimeline，沒有 cursor；26～87 萬字。倒數中重新整理或開新分頁，
+  x/hook.js 不送出這個要求，改把存著的那一份回應（IndexedDB `doomnt`／`feed`，只在這台電腦）交給 X（sendHome、answer）。
+  沒有存或是倒數開始以前的就正常載入。X 只聽 readystatechange。「顯示 N 則貼文」拿到的新貼文也併進存著的那一份。
+  只重放 X 自己拿過的回應，不自己造要求。
+- 按上一頁先看到 600px 窄的貼文：xc-wide 太晚加 → widenColumn 在 doomnt-cell 和主要的 observer 裡同步跑。
+- 分頁按鈕比貼文先出現：`#xc-pager { display: flex }` 蓋掉 [hidden]；貼文還沒畫好就不顯示。YouTube 訂閱內容也一樣（格子高度 0 時）。
+- 按上一頁：X 先用估的位置排，差 40px 以上就先不顯示（v.was）；貼文頁第一段空隙以後的格子先藏（settleReplies，最多 0.8 秒）。
+- 開貼文 0.1 秒後跳 5～11px：X 的 scrollIntoView → hook.js 擋掉。
+- 捲軸消失時整頁左右移 5px：`scrollbar-gutter: stable`；開發文視窗移 2.5px：`margin-right: 0`。
+- 模糊的影片按了只開始倒數，不播放：按在 [data-xc-hold] 裡不算「使用者要播」。
+- 灰階不再影響貼文裡的 emoji。
+- 還是 X 自己的：第一次載入的空白 0.5～0.8 秒、切個人頁分頁時的捲動位置。

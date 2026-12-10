@@ -600,8 +600,36 @@
     const all = cellsInOrder(list);
     return all[all.indexOf(cell) + 1];
   }
+  const LOOSE_MS = 1500;
+  // 還沒排好時每一格畫面都叫 X 重看一次捲動位置（它才會繼續畫），也才能一排好就顯示
+  let poking = false;
+  function poke() {
+    if (poking) return;
+    poking = true;
+    requestAnimationFrame(() => {
+      poking = false;
+      if (dead || !paged || !paged.hasAttribute("data-xc-loose")) return;
+      window.dispatchEvent(new Event("scroll"));
+      syncPages();
+    });
+  }
+  // 畫面裡看得到的那一段（這一頁的 start～end），格子是不是一格接一格排滿了
+  function settled(list, start, end) {
+    const top = list.getBoundingClientRect().top;
+    const to = Math.min(end, window.innerHeight - top);
+    let at = Math.max(start, -top);
+    for (const c of cellsInOrder(list)) {
+      const y = cellTop(c);
+      const h = c.offsetHeight;
+      if (y + h <= at) continue;
+      if (y > at + 1) return false;
+      at = y + h;
+      if (at >= to) return true;
+    }
+    return at >= to - 2;
+  }
   function setVar(e, k, n) {
-    const s = Math.round(n) + "px";
+    const s = Math.round(n * 100) / 100 + "px";
     if (e.style.getPropertyValue(k) !== s) e.style.setProperty(k, s);
   }
   const listIn = (sec) => {
@@ -628,8 +656,13 @@
       shown = v;
       clearNextWait();
       // 按上一頁回來：還在原本那一頁、原本的位置；點進來的從第 1 頁開始
-      if (Date.now() - popAt < 4000) v.back = v.y;
-      else {
+      v.was = null; // 按上一頁回來：離開前每則貼文的位置
+      v.fresh = false; // 從第 1 頁開始、還沒看到 X 清單最上面那一格
+      if (Date.now() - popAt < 4000) {
+        v.back = v.y;
+        if (v.order.length) v.was = new Map(v.top);
+      } else {
+        v.fresh = true;
         v.page = 0;
         v.order = [];
         v.top.clear();
@@ -643,13 +676,18 @@
       moves.observe(list, { attributes: true, attributeFilter: ["style"], subtree: true });
     }
     paged = list;
-    const seen = scanCells(v, list);
+    const early = Date.now() - listAt < LOOSE_MS;
+    // 按上一頁回來：X 先從畫面中間開始畫，位置是估的（差好幾百 px），過一下才排對。還沒排對時不要照著算
+    const wrong = !!v.was && early && cellsInOrder(list).some((c) => Math.abs(cellTop(c) - (v.was.get(idIn(c)) ?? cellTop(c))) > 40);
+    const seen = wrong ? [] : scanCells(v, list);
     v.seen = seen;
     const n = pageSize;
     while (v.page > 0 && v.order.length <= v.page * n) v.page--;
     // 首頁的第 1 頁也從第一則貼文開始露出：X 在上面塞「顯示 N 則貼文」那一列時先估 100px、再縮成 0、再變 48px，貼文會晃三次
     // （2026-12-10 量到）。那一列裁掉，改由清單上面固定高度的 #xc-new 顯示（drawNew）
     const start = v.page || (v.home && v.order.length) ? v.top.get(v.order[v.page * n]) : 0;
+    // 第 1 頁要從 X 清單的最上面開始；X 還沒畫最上面那一格的話，看到的是中間的貼文
+    if (v.fresh && (!early || Math.abs(cellTop(cellsInOrder(list)[0])) < 5)) v.fresh = false;
     // 這一頁的開頭在 X 的清單裡移了多少（上面插入新貼文等）：margin 已經補回來了，X 自己也會 scrollBy 同樣的距離，要扣掉（見 doomnt-scrollby）
     if (v.last && v.last.page === v.page && v.last.list === list && Math.abs(start - v.last.start) > 1) {
       const now = Date.now();
@@ -663,16 +701,15 @@
       setVar(list, "--xc-from", start);
       setVar(list, "--xc-to", Math.max(end, start + 1));
     }
-    // 剛出現的清單：X 先用估的高度排格子，約 0.1 秒後才照真的高度排，貼文會跳一下。排好前先不顯示
-    const loose =
-      Date.now() - listAt < 600 &&
-      seen.some((s, i) => {
-        const next = s.cell && seen[i + 1];
-        return next && next.top < window.innerHeight + start && Math.abs(s.top + s.cell.offsetHeight - next.top) > 2 && next.cell === nextCell(list, s.cell);
-      });
+    // 剛出現的清單：X 先用估的高度排格子、或只畫出一部分，慢慢才排好，貼文會跳來跳去。排好前先不顯示（最多 1.5 秒）
+    const loose = wrong || (seen.length > 0 && early && (v.fresh || !settled(list, start, v.order.length ? end : 0)));
     if (list.hasAttribute("data-xc-loose") !== loose) list.toggleAttribute("data-xc-loose", loose);
-    drawPager(v, sec, nextId !== undefined);
+    if (loose) poke();
+    // 貼文還沒出來（或還沒排好）：分頁按鈕、新貼文那一列也先不顯示
+    const ready = seen.length > 0 && !loose;
+    drawPager(v, sec, nextId !== undefined, ready && (nextId !== undefined || !sec.querySelector('[role="progressbar"]')));
     drawNew(v, sec);
+    if (newBar && newBar.hasAttribute("data-xc-loose") === ready) newBar.toggleAttribute("data-xc-loose", !ready);
     if (v.back !== undefined && v.order.length) {
       const y = v.back;
       delete v.back;
@@ -733,7 +770,9 @@
     if (dead) return;
     syncPages();
     const fresh = shown && shown.home && !shown.page && !restoreTo && window.scrollY < 2 && userScrolled < listAt && Date.now() - listAt < 1500;
-    root.dataset.doomntOwed = fresh ? "all" : String(shown && Date.now() - owed.at < 500 ? owed.px : 0);
+    // 按上一頁回來：X 照估的位置捲，Doomn't 已經捲回原本的位置了（restoreScroll）
+    const back = restoreTo && userScrolled < listAt && Date.now() - listAt < 2500;
+    root.dataset.doomntOwed = fresh || back ? "all" : String(shown && Date.now() - owed.at < 500 ? owed.px : 0);
     owed = { px: 0, at: 0 };
   });
   // 分頁按鈕：放在 X 的清單（section）後面
@@ -782,7 +821,7 @@
     }, 200);
     syncPages();
   }
-  function drawPager(v, sec, nextOk) {
+  function drawPager(v, sec, nextOk, ready) {
     const left = nextWait ? Math.max(1, Math.ceil((nextWait.until - Date.now()) / 1000)) : 0;
     const sig = [v.key, v.page, nextOk, left, doomntI18n.lang].join("|");
     if (!pager) {
@@ -804,7 +843,7 @@
         goPage(b.dataset.go === "0" ? -shown.page : -1);
       });
     }
-    const hide = !v.order.length;
+    const hide = !ready;
     if (pager.hidden !== hide) pager.hidden = hide;
     if (sec.nextElementSibling !== pager) sec.after(pager);
     if (sig === pagerSig) return;
@@ -842,6 +881,7 @@
     try {
       localStorage.setItem(COOL_KEY, String(openedAt));
     } catch {}
+    document.dispatchEvent(new CustomEvent("doomnt-refreshed")); // x/hook.js：把這次的新貼文併進存著的那一份
   }
   // X 那一列裡的按鈕（沒有就是 null）
   function newPostButton() {
@@ -855,7 +895,8 @@
   }
   let newBar = null;
   function drawNew(v, sec) {
-    if (v.order.length && !openedAt) openedAt = Date.now();
+    // x/hook.js 看到 X 載入首頁時會記下倒數從什麼時候開始（重新整理不會重來）；沒看到才從現在算
+    if (v.order.length && !openedAt && root.dataset.doomntFeed === undefined) openedAt = Date.now();
     if (!v.home || v.page > 0 || !v.order.length) {
       if (newBar && newBar.isConnected) newBar.remove();
       return;
@@ -1024,6 +1065,41 @@
   const isPostPage = () => /^\/[^/]+\/status\/\d+(\/(photo|video)\/\d+)?\/?$/.test(pageUrl().pathname);
   let discoverPage = null; // 找到過標題的那一頁：往上捲很遠、標題那一格被虛擬清單拿掉時，維持上次的裁切
   let discoverList = null;
+  // 回覆剛載入時 X 先用估的高度（每則 250px）排，0.3 秒後才排好，回覆會跳一次：沒接好的那一格以後先不顯示（最多 0.8 秒）
+  let gapList = null; // 看著的清單
+  let gapSince = 0; // 這份清單什麼時候出現的
+  let gapAt = 0; // 什麼時候開始沒接好
+  const gapMoves = new MutationObserver(() => settleReplies());
+  function settleReplies() {
+    const col = !dead && isPostPage() && column();
+    const list = col ? listIn(col.querySelector("section")) : null;
+    const now = Date.now();
+    if (list !== gapList) {
+      gapMoves.disconnect();
+      gapList = list;
+      gapSince = now;
+      gapAt = 0;
+      if (list) gapMoves.observe(list, { attributes: true, attributeFilter: ["style"], subtree: true });
+    }
+    if (!list || now - gapSince > 8000) return gapMoves.disconnect();
+    const cells = cellsInOrder(list);
+    let at = null;
+    let bad = -1;
+    cells.forEach((c, i) => {
+      const y = cellTop(c);
+      if (bad < 0 && at !== null && Math.abs(y - at) > 2) bad = i;
+      at = y + c.offsetHeight;
+    });
+    if (bad < 0) gapAt = 0;
+    else if (!gapAt) {
+      gapAt = now;
+      setTimeout(settleReplies, 850);
+    }
+    const hide = bad >= 0 && now - gapAt < 800 ? bad : cells.length;
+    cells.forEach((c, i) => {
+      if (c.hasAttribute("data-xc-loose") !== i >= hide) c.toggleAttribute("data-xc-loose", i >= hide);
+    });
+  }
   function renderPostPage() {
     const col = column();
     const path = pageUrl().pathname;
@@ -1250,6 +1326,7 @@
     try {
       const post = 'article[data-testid="tweet"]';
       const arts = e.target.matches(post) ? [e.target] : [...e.target.querySelectorAll(post)];
+      widenColumn();
       hideMediaIn(new Set(arts));
       convertNative(e.target);
       translateNative(arts);
@@ -1488,7 +1565,9 @@
   // 2026-12-02 量：primaryColumn 本身 max-width 600px，首頁往下第 2 層、個人頁第 4 層的 div 也是；只拿掉 primaryColumn 的話，清單還是 600px 置中。
   // 所以掃 primaryColumn 往下 5 層，computed max-width 是 600px 的加上 data-xc-wide（style.css 拿掉上限）。看過的元素記著，不重複算。
   const widthChecked = new WeakSet();
+  // X 一放進東西就要叫（doomnt-cell、MutationObserver）：晚了會先看到 600px 寬的窄版，X 也會照窄的量高度，變寬後貼文再跳一次（2026-12-11 量到）
   function widenColumn() {
+    setClass(root, "xc-wide", isWide());
     if (!root.classList.contains("xc-wide")) return;
     const col = column();
     if (!col) return;
@@ -1516,7 +1595,6 @@
     setClass(root, "xc-home", home);
     setClass(root, "xc-explore", isExplore(pageUrl().pathname));
     if (noAlgo && home && surf === "foryou") toFollowing();
-    setClass(root, "xc-wide", isWide());
     widenColumn();
     // 進入「追蹤中」（整頁載入、從別的分頁或頁面切過來）：拍一張「上次看過」的快照
     const inFollowing = surf === "following";
@@ -1618,13 +1696,16 @@
     }, 150);
   }
   new MutationObserver((records) => {
+    if (dead) return;
     try {
+      widenColumn();
       hideMediaNow(records);
     } catch (err) {
       console.error("[Doomn't] hideMediaNow", err);
     }
     try {
       syncPages();
+      settleReplies();
     } catch (err) {
       console.error("[Doomn't] pages", err);
     }

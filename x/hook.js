@@ -1,7 +1,8 @@
 // X（x.com）：在 X 自己的頁面環境（MAIN world）裡執行，document_start 就載入，比 X 的程式早。
 // 1. X 的清單放進一格（cellInnerDiv）的同一刻通知 x/content.js（doomnt-cell 事件，同步）：在 X 量那一格的高度之前藏好圖片，
 //    不然 X 先量到有圖片的高度、之後再修正，貼文會跳（2026-12-10 量到）。
-// 2. x/content.js 要翻譯時（{ dx: "translate" }），用 X 自己最近一個請求的登入標頭呼叫 Grok 翻譯，回傳 { dx: "translated" }。
+// 2. 5 分鐘倒數中重新整理：首頁看到的還是同一批貼文（sendHome）。
+// 3. x/content.js 要翻譯時（{ dx: "translate" }），用 X 自己最近一個請求的登入標頭呼叫 Grok 翻譯，回傳 { dx: "translated" }。
 // 2.57～2.83 這裡還負責向 X 拿時間軸資料；3.0 起清單由 X 自己畫，不需要了。
 (function () {
   if (window.__doomntXHook) return;
@@ -29,9 +30,182 @@
       const h = {};
       for (const [k, v] of Object.entries(d.h)) if (AUTH_HEADERS.test(k)) h[k] = v;
       if (h.authorization || h.Authorization) authHeaders = h;
+      const q = homeQuery(d, body);
+      if (q) return sendHome(this, q, arguments);
     }
     return origSend.apply(this, arguments);
   };
+
+  // ---------- 重新整理也不能提早看到新貼文（使用者 2026-12-11 要的） ----------
+  // 首頁一打開，X 就要整份貼文（HomeTimeline 等，沒有 cursor）。5 分鐘倒數中（x/content.js 的 COOL_KEY）重新整理、開新分頁時，
+  // 不送出去，把倒數開始後拿到的那一份原封不動交給 X：看到的是同一批貼文。那一份存在 IndexedDB（doomnt 的 feed，只在這台電腦）。
+  // 每個分頁（追蹤中、列表…）每 5 分鐘可以真的拿一次。按「顯示 N 則貼文」載入的（有 cursor，接在最上面）也併進去。
+  const COOL_MS = 5 * 60 * 1000;
+  const COOL_KEY = "doomntXRefreshAt";
+  const coolStart = () => {
+    const at = +localStorage.getItem(COOL_KEY) || 0;
+    const now = Date.now();
+    return at <= now && now - at < COOL_MS ? at : 0;
+  };
+  function homeQuery(d, body) {
+    if (location.pathname !== "/home") return null;
+    const m = d.u.match(/\/graphql\/[^/]+\/(HomeTimeline|HomeLatestTimeline|ListLatestTweetsTimeline|ListRankedTweetsTimeline)(?:\?|$)/);
+    if (!m) return null;
+    try {
+      const v = typeof body === "string" && body ? JSON.parse(body).variables : JSON.parse(new URL(d.u, location.origin).searchParams.get("variables"));
+      const me = (document.cookie.match(/(?:^|; )twid=([^;]+)/) || [])[1] || "";
+      return { key: [me, m[1], v.tag || v.listId || ""].join("|"), cursor: v.cursor || "" };
+    } catch {
+      return null;
+    }
+  }
+  const dbOpen = new Promise((resolve) => {
+    try {
+      const r = indexedDB.open("doomnt", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("feed");
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = r.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  function dbRun(mode, fn) {
+    const job = dbOpen.then(
+      (db) =>
+        new Promise((resolve) => {
+          if (!db) return resolve(null);
+          const r = fn(db.transaction("feed", mode).objectStore("feed"));
+          r.onsuccess = () => resolve(r.result);
+          r.onerror = () => resolve(null);
+        }),
+    );
+    return Promise.race([job, new Promise((r) => setTimeout(r, 800, null))]).catch(() => null);
+  }
+  const dbPut = (key, rec) => dbRun("readwrite", (s) => s.put(rec, key));
+  const feeds = new Map(); // key → { at, text, headers, top: 看過的最上面的 cursor, news: 還沒按出來的新貼文（回應的 JSON） }
+  let mergeUntil = 0; // 剛按過「顯示 N 則貼文」：到這個時間以前拿到的新貼文直接併進去
+  // 回應裡的貼文：{ entries, top: 最上面的 cursor }
+  function timelineOf(json) {
+    const find = (o, n) => {
+      if (!o || typeof o !== "object" || n > 5) return null;
+      if (Array.isArray(o.instructions)) return o;
+      for (const k in o) {
+        const r = find(o[k], n + 1);
+        if (r) return r;
+      }
+      return null;
+    };
+    const t = find(json && json.data, 0);
+    const add = t && t.instructions.find((i) => i.type === "TimelineAddEntries" && Array.isArray(i.entries));
+    const top = add && add.entries.find((x) => /^cursor-top/.test(x.entryId));
+    return add ? { entries: add.entries, set: (list) => (add.entries = list), top } : null;
+  }
+  function remember(key, text, headers) {
+    const f = { at: Date.now(), text, headers, top: new Set(), news: [] };
+    feeds.set(key, f);
+    try {
+      const t = timelineOf(JSON.parse(text));
+      if (t && t.top) f.top.add(t.top.content.value);
+    } catch {}
+    return f;
+  }
+  function save(key, f) {
+    f.at = Date.now();
+    dbPut(key, { at: f.at, text: f.text, headers: f.headers });
+  }
+  function mergeNews(key) {
+    const f = feeds.get(key);
+    if (!f || !f.news.length) return;
+    try {
+      const json = JSON.parse(f.text);
+      const t = timelineOf(json);
+      let list = t.entries;
+      for (const j of f.news) {
+        const n = timelineOf(j);
+        const fresh = n.entries.filter((x) => !/^cursor-/.test(x.entryId));
+        const ids = new Set(fresh.map((x) => x.entryId));
+        list = [...fresh, ...list.filter((x) => !ids.has(x.entryId))];
+        const top = list.find((x) => /^cursor-top/.test(x.entryId));
+        if (top && n.top) top.content.value = n.top.content.value;
+      }
+      t.set(list);
+      f.news = [];
+      f.text = JSON.stringify(json);
+      save(key, f);
+    } catch {}
+  }
+  document.addEventListener("doomnt-refreshed", () => {
+    mergeUntil = Date.now() + 10000;
+    for (const key of feeds.keys()) mergeNews(key);
+  });
+  // 把存著的回應交給 X：看起來跟伺服器回的一樣
+  function answer(x, rec) {
+    const heads = {};
+    for (const l of String(rec.headers).split("\r\n")) {
+      const i = l.indexOf(":");
+      if (i > 0) heads[l.slice(0, i).toLowerCase()] = l.slice(i + 1).trim();
+    }
+    const props = {
+      readyState: 4,
+      status: 200,
+      statusText: "OK",
+      responseURL: new URL(x.__dx.u, location.origin).href,
+      responseText: rec.text,
+      response: x.responseType === "json" ? JSON.parse(rec.text) : rec.text,
+      getAllResponseHeaders: () => rec.headers,
+      getResponseHeader: (k) => heads[String(k).toLowerCase()] ?? null,
+    };
+    for (const [k, value] of Object.entries(props)) Object.defineProperty(x, k, { configurable: true, value });
+    for (const t of ["readystatechange", "load", "loadend"]) x.dispatchEvent(new ProgressEvent(t));
+  }
+  const origAbort = P.abort;
+  P.abort = function () {
+    this.__dxAborted = true;
+    return origAbort.apply(this, arguments);
+  };
+  function sendHome(x, q, args) {
+    const go = () => {
+      try {
+        origSend.apply(x, args);
+      } catch {}
+    };
+    document.documentElement.dataset.doomntFeed = ""; // x/content.js：倒數由這裡開始算
+    x.addEventListener("load", () => {
+      if (x.status !== 200 || x.__dxServed) return;
+      const text = x.responseType === "" || x.responseType === "text" ? x.responseText : "";
+      if (!text) return;
+      if (!q.cursor) {
+        const f = remember(q.key, text, x.getAllResponseHeaders());
+        dbPut(q.key, { at: f.at, text, headers: f.headers });
+        return;
+      }
+      const f = feeds.get(q.key);
+      if (!f || !f.top.has(q.cursor)) return; // 往下載入的
+      try {
+        const json = JSON.parse(text);
+        const t = timelineOf(json);
+        if (!t) return;
+        if (t.top) f.top.add(t.top.content.value);
+        if (t.entries.some((e) => !/^cursor-/.test(e.entryId))) f.news.push(json);
+        if (Date.now() >= mergeUntil) return;
+        if (f.news.length) mergeNews(q.key);
+        else save(q.key, f); // 沒有新貼文：存著的那一份就是最新的
+      } catch {}
+    });
+    const since = coolStart();
+    if (q.cursor) return go();
+    if (!since) {
+      localStorage.setItem(COOL_KEY, String(Date.now()));
+      return go();
+    }
+    dbRun("readonly", (s) => s.get(q.key)).then((rec) => {
+      if (x.__dxAborted) return;
+      if (!rec || rec.at < since) return go();
+      x.__dxServed = true;
+      remember(q.key, rec.text, rec.headers).at = rec.at;
+      answer(x, rec);
+    });
+  }
 
   // Grok 翻譯（X 的「翻譯貼文」按鈕用的同一個 API）：2026-12-09 使用者同意試不帶 x-client-transaction-id 的請求。
   // 登入標頭用 X 自己最近一個請求的（authHeaders），回傳 { dx: "translated" }
@@ -89,7 +263,7 @@
       ev,
       (e) => {
         pressAt = Date.now();
-        press = e;
+        press = e.target.closest && e.target.closest("[data-xc-hold]") ? null : e; // 點模糊的影片只是開始倒數，不算按播放
       },
       true,
     );
@@ -103,11 +277,21 @@
   const pressed = new WeakSet();
   const origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
-    if (!pressed.has(this) && this.closest("[data-xc-focal]")) {
+    if (!pressed.has(this) && this.closest("[data-xc-focal], [data-xc-hold]")) {
       if (pressedOn(this)) pressed.add(this);
       else return Promise.reject(new DOMException("play() failed because the user didn't interact", "NotAllowedError"));
     }
     return origPlay.apply(this, arguments);
+  };
+
+  // 點進貼文 0.1 秒後，X 會把焦點移到貼文並捲到它，其實早就在最上面了，畫面因此跳 5～11px（2026-12-11 量到）
+  const origInto = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function () {
+    if (window.scrollY === 0 && /\/status\/\d+/.test(location.pathname) && this.closest('[data-testid="cellInnerDiv"]')) {
+      const top = this.getBoundingClientRect().top;
+      if (top >= 0 && top < 80) return;
+    }
+    return origInto.apply(this, arguments);
   };
 
   // X 的清單上面變高時會 window.scrollBy 讓畫面不動；分頁時 x/content.js 已經補過（data-doomnt-owed），扣掉，不然會修過頭、貼文跳一下

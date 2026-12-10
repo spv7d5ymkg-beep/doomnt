@@ -20,6 +20,11 @@
   overflow: clip !important;
   clip-path: inset(var(--xc-from) 0 0 0) !important;
 }
+/* 捲軸的位置永遠留著：X 換頁時內容變短、捲軸不見，整頁會左右晃 5px（2026-12-11 量到） */
+html {
+  scrollbar-gutter: stable;
+  margin-right: 0 !important; /* X 開發文視窗時會加 10px 補捲軸的位置，已經留著了 */
+}
 [data-xc-loose] {
   visibility: hidden !important;
 }
@@ -36,7 +41,7 @@
   height: 48px;
   padding: 0 16px;
   border: 0;
-  border-bottom: 1px solid rgb(56, 68, 77);
+  border-bottom: 1px solid rgba(113, 118, 123, 0.3);
   background: transparent;
   text-align: center;
   color: var(--xc-fg, #fff);
@@ -172,6 +177,9 @@ html.xc-classic #xc-pager button {
   color: rgb(113, 118, 123);
   font-size: 14px;
 }
+#xc-pager[hidden] {
+  display: none;
+}
 /* 頁碼佔掉中間的空間：« 第一頁、← 上一頁靠左，下一頁 → 靠右 */
 #xc-pager > span {
   flex: 1;
@@ -241,6 +249,7 @@ html.xc-classic #xc-pager button {
   isolation: isolate;
   overflow: clip !important;
   border-radius: 16px;
+  background-color: #2a2d31 !important; /* 淺色模式：模糊的邊緣不要透出白色 */
 }
 /* :not(#x)：比灰階的 filter（common/gray.css）優先 */
 [data-xc-hold]:not(#x) > * {

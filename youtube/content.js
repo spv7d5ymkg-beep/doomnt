@@ -324,7 +324,9 @@
     const setProp = (el, k, v) => {
       if (el[k] !== v) el[k] = v;
     };
-    setProp(pager, "hidden", !pageFull && !lastPage); // 這一頁還在載入時先不顯示
+    // 這一頁還在載入時先不顯示；影片的格子有了但還是空的（從別頁點進訂閱內容，高度 0）也一樣
+    const drawn = !!videos[start] && videos[start].offsetHeight > 0;
+    setProp(pager, "hidden", !drawn || (!pageFull && !lastPage));
     const [first, prev, label, next] = pager.children;
     setProp(first, "disabled", subsPage === 0);
     setText(first, t("first"));
