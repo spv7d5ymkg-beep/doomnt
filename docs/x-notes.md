@@ -526,3 +526,11 @@
 - 影片不自動播：用 pause() 擋，X 會在同一刻再 play()，一秒互打幾十次。改成 x/hook.js 包住 HTMLMediaElement.play，
   不是使用者按的就回 NotAllowedError（和瀏覽器擋自動播放一樣），X 就停下來、顯示播放鍵。
 - 3.7.0：小標籤要回來（沒有預覽）；點進貼文圖片一直模糊，點了圖片才開始 5 秒（startHold）。點擊在 window 的 capture 階段攔下，X 收不到。
+
+## 各自倒數、視覺檢查（3.8.0，2026-12-10）
+
+- 每張圖、每支影片各自倒數（holdUnit）；看圖視窗左右滑到還沒點的圖也要等（holdViewer，`swipe-to-dismiss`）。窄視窗的看圖視窗是整頁，沒有 aria-modal。
+- 多張圖時灰階的 filter 會蓋掉模糊（都放在 img 上）→ 模糊的範圍改成整格，選擇器也加重。
+- 從貼文按上一頁卡 0.35～0.76 秒：convertNative 對每一格叫 checkVisibility（逼瀏覽器重排）→ 只看 lang 是 zh／ja 的。修完剩 0.3 秒左右是 X 自己的。
+- GIF 按播放沒反應：播放鍵不在影片那一層 → hook.js 改看按的位置在不在影片範圍裡。
+- 模糊時捲動每格 17ms（60fps），沒有變慢。

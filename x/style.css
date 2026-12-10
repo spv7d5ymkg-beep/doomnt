@@ -233,13 +233,17 @@ html.xc-classic #xc-pager button {
   white-space: nowrap;
 }
 /* 點進貼文、圖片還在等（content.js 的 holdMedia）：先模糊，上面放 Doomn't 標誌，點了之後標誌的橘線 5 秒由上往下劃過三條貼文。 */
+:where([data-xc-hold]) {
+  position: relative; /* 標誌對準它；X 自己有設 position 就照 X 的 */
+}
 [data-xc-hold] {
   cursor: pointer;
   isolation: isolate;
   overflow: clip !important;
   border-radius: 16px;
 }
-[data-xc-hold] > * {
+/* :not(#x)：比灰階的 filter（common/gray.css）優先 */
+[data-xc-hold]:not(#x) > * {
   filter: blur(28px) brightness(0.6) !important;
   pointer-events: none !important;
 }

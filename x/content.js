@@ -1020,7 +1020,8 @@
   // 1. 回覆下面的推薦貼文（「Discover more／Sourced from across X」）拿掉。
   //    清單裡先是貼文本身和回覆（都是 article），接著一格只有 h2[role="heading"] 的標題（沒有 article），後面全是推薦貼文。
   //    不比對文字：以第一個「有標題、沒有 article」的格子為界，從那一格開始裁掉（X 也就不會再往下載入推薦貼文）。2026-11-28 量的。
-  const isPostPage = () => /^\/[^/]+\/status\/\d+\/?$/.test(pageUrl().pathname);
+  // 看圖視窗（/photo/1）：網址比視窗早一點變，也算，不然底下那則的圖會先被藏起來
+  const isPostPage = () => /^\/[^/]+\/status\/\d+(\/(photo|video)\/\d+)?\/?$/.test(pageUrl().pathname);
   let discoverPage = null; // 找到過標題的那一頁：往上捲很遠、標題那一格被虛擬清單拿掉時，維持上次的裁切
   let discoverList = null;
   function renderPostPage() {
@@ -1113,71 +1114,121 @@
   // 位置和大小照留（畫面不跳），上面一條橘線由上往下劃，劃完才顯示（style.css 的 [data-xc-hold]）。離開就取消；10 分鐘內看過的不用等
   const HOLD_MS = 5000;
   const HOLD_SEEN_MS = 10 * 60 * 1000;
-  const holdSeen = new Map(); // 貼文 ID → 什麼時候等完的
-  let hold = null; // { id, start, timer, done }
+  // 每張圖、每支影片各自倒數（使用者 2026-12-10 要的，3.8.0）：一則貼文有好幾張圖時，一張一張點
+  const holdSeen = new Map(); // 圖片（holdKey） → 什麼時候等完的
+  let hold = null; // { id: 貼文 ID, runs: 倒數中的 key → { start, timer }, done: 這次看完的 key, keys: 元素 → 點下去時的 key, seen }
+  // 認得是哪張圖（X 重畫後元素會換）：圖片連結的網址、圖片檔名（看圖視窗裡只有這個）；還沒載入、都沒有時就用元素本身
+  function holdKeys(u) {
+    const keys = [];
+    if (hold.keys.has(u)) keys.push(hold.keys.get(u));
+    const link = '[href*="/photo/"], [href*="/video/"]';
+    const a = u.closest(link) || u.querySelector(link);
+    if (a) keys.push(a.getAttribute("href"));
+    const m = u.querySelector('img[src*="twimg.com/"], video[poster]');
+    if (m)
+      try {
+        keys.push(new URL(m.poster || m.src).pathname);
+      } catch {}
+    if (!keys.length) keys.push(u);
+    return keys;
+  }
+  function holdUnit(u) {
+    const h = hold;
+    const keys = holdKeys(u);
+    const now = Date.now();
+    for (const k of keys) if (now - (holdSeen.get(k) || 0) < HOLD_SEEN_MS) h.done.add(k);
+    if (keys.some((k) => h.done.has(k))) return clearHold(u);
+    if (!h.seen) {
+      h.seen = true;
+      doomntStat("imgBlur");
+    }
+    const run = keys.map((k) => h.runs.get(k)).find(Boolean);
+    if (run) runHold(u, run);
+    else if (u.getAttribute("data-xc-hold") !== "") u.setAttribute("data-xc-hold", "");
+  }
+  // 看圖視窗：可以左右滑到還沒點的圖，也要一張一張等
+  function holdViewer() {
+    if (!hold || !location.pathname.includes("/status/" + hold.id + "/")) return;
+    for (const u of document.querySelectorAll('[data-testid="swipe-to-dismiss"]')) if (u.querySelector("img, video")) holdUnit(u);
+  }
   function holdMedia(art, id) {
     if (!art.hasAttribute("data-xc-focal")) art.setAttribute("data-xc-focal", ""); // x/hook.js：裡面的影片不自動播放
     if (!hold || hold.id !== id) {
       dropHold();
-      hold = { id, start: 0, timer: 0, done: Date.now() - (holdSeen.get(id) || 0) < HOLD_SEEN_MS };
+      hold = { id, runs: new Map(), done: new Set(), keys: new WeakMap(), seen: false };
     }
     const h = hold;
-    if (h.done) return;
+    const units = new Set();
     scanArticle(art, (box) => {
-      if (!h.seen) {
-        h.seen = true;
-        doomntStat("imgBlur");
-      }
-      if (box.hasAttribute("data-xc-hold")) return;
-      box.setAttribute("data-xc-hold", "");
-      if (h.timer) runHold(box);
+      const PHOTO = '[data-testid="tweetPhoto"]';
+      const photos = box.querySelectorAll(PHOTO);
+      if (photos.length < 2) units.add(box);
+      // 好幾張圖：每張圖那一格（只有一張圖的範圍裡最大的，ALT 標記也在裡面）
+      else
+        for (let u of photos) {
+          while (u.parentElement !== box && u.parentElement.querySelectorAll(PHOTO).length === 1) u = u.parentElement;
+          units.add(u);
+        }
     });
+    for (const u of units) holdUnit(u);
+    // 剛放進來時還是一整塊，裡面有好幾張圖之後改成一張一張
+    for (const u of art.querySelectorAll("[data-xc-hold]")) if (!units.has(u)) clearHold(u);
   }
-  // 橘線開始劃；晚一點才出現的圖，線從同樣的進度開始
-  function runHold(box) {
-    box.setAttribute("data-xc-hold", "run");
-    box.style.setProperty("--xc-hold", hold.start - Date.now() + "ms");
+  // 橘線開始劃；X 重畫過的圖，線從同樣的進度開始
+  function runHold(u, run) {
+    if (u.getAttribute("data-xc-hold") === "run") return;
+    u.setAttribute("data-xc-hold", "run");
+    u.style.setProperty("--xc-hold", run.start - Date.now() + "ms");
   }
-  function startHold() {
+  function clearHold(u) {
+    if (!u.hasAttribute("data-xc-hold")) return;
+    u.removeAttribute("data-xc-hold");
+    u.style.removeProperty("--xc-hold");
+  }
+  function startHold(u) {
     const h = hold;
-    if (!h || h.timer || h.done) return;
-    doomntStat("imgWait");
-    h.start = Date.now();
-    h.timer = setTimeout(() => {
-      h.done = true;
-      holdSeen.set(h.id, Date.now());
-      doomntStat("imgShown");
-      endHold();
-    }, HOLD_MS);
-    for (const b of document.querySelectorAll("[data-xc-hold]")) runHold(b);
+    if (!h || u.getAttribute("data-xc-hold") === "run") return;
+    const keys = holdKeys(u);
+    h.keys.set(u, keys[0]);
+    let run = keys.map((k) => h.runs.get(k)).find(Boolean);
+    if (!run) {
+      doomntStat("imgWait");
+      run = { start: Date.now() };
+      run.timer = setTimeout(() => {
+        for (const k of [...keys, ...holdKeys(u)]) {
+          h.runs.delete(k);
+          h.done.add(k);
+          if (typeof k === "string") holdSeen.set(k, Date.now());
+        }
+        doomntStat("imgShown");
+        for (const e of document.querySelectorAll("[data-xc-hold]")) if (holdKeys(e).some((k) => h.done.has(k))) clearHold(e);
+      }, HOLD_MS);
+      for (const k of keys) h.runs.set(k, run);
+    }
+    runHold(u, run);
   }
   // 模糊的時候點圖片只會開始等，不讓 X 收到（不然會打開大圖、播放影片、或點進引用的貼文）
   for (const ev of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "auxclick"])
     window.addEventListener(
       ev,
       (e) => {
-        if (dead || !(e.target.closest && e.target.closest("[data-xc-hold]"))) return;
+        const u = !dead && e.target.closest && e.target.closest("[data-xc-hold]");
+        if (!u) return;
         if (ev !== "touchstart" && ev !== "touchend") e.preventDefault();
         e.stopImmediatePropagation();
-        if (ev === "click") startHold();
+        if (ev === "click") startHold(u);
       },
       { capture: true, passive: false },
     );
-  function endHold() {
-    for (const b of document.querySelectorAll("[data-xc-hold]")) {
-      b.removeAttribute("data-xc-hold");
-      b.style.removeProperty("--xc-hold");
-    }
-  }
   // 離開那則貼文了
   function dropHold() {
     if (!hold || hold.id === focalId()) return;
-    if (hold.timer && !hold.done) {
-      clearTimeout(hold.timer);
+    for (const run of new Set(hold.runs.values())) {
+      clearTimeout(run.timer);
       doomntStat("imgLeave");
     }
     hold = null;
-    endHold();
+    for (const u of document.querySelectorAll("[data-xc-hold]")) clearHold(u);
   }
   // 新加進頁面的貼文：在 MutationObserver 裡馬上藏（瀏覽器畫出來之前），不然貼文會先帶著圖片畫出來再變矮、畫面跳（2026-12-02 量到）
   function hideMediaNow(records) {
@@ -1191,6 +1242,7 @@
       }
     }
     hideMediaIn(arts);
+    holdViewer();
   }
   // X 剛放進來的一格（x/hook.js 的 doomnt-cell）：在 X 量高度之前先藏圖片、轉好字
   document.addEventListener("doomnt-cell", (e) => {
@@ -1486,6 +1538,7 @@
     setClass(root, "xc-foryou", home && surf === "foryou");
     renderPostPage();
     hideMedia();
+    holdViewer();
     applyCuts();
     let v = null;
     try {
@@ -1513,7 +1566,9 @@
     if (typeof window.doomntS2T !== "function") return;
     for (const el of (box || document).querySelectorAll('[data-testid="tweetText"]')) {
       const done = el.dataset.xcS2t === "1";
-      if (!done && !el.checkVisibility()) continue; // 藏起來的 X 原本的清單不用轉
+      // 不是中文的不用看（X 有時把中文標成日文）。這裡每放進一格就跑一次，不能量位置、看可不可見，
+      // 不然每格都逼瀏覽器重排，從貼文按上一頁會卡 0.3 秒（2026-12-10 量到）
+      if (!done && !/^(zh|ja)/.test(el.lang)) continue;
       const text = (done && nativeText.get(el)) || el.textContent;
       const want = trTarget({ id: "native", text, lang: el.getAttribute("lang") || "" }) === "zh-TW";
       if (want && !done) nativeText.set(el, text);

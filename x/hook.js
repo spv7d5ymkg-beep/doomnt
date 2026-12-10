@@ -83,23 +83,28 @@
   // 點進貼文的影片不自動播放，自己按才播（x/content.js 標 data-xc-focal）：照瀏覽器擋自動播放的方式回覆 X，X 就會顯示播放鍵。
   // 用 pause() 擋的話 X 會馬上再播，一直互相打架（2026-12-10 量到）
   let pressAt = 0;
-  let pressOn = null;
+  let press = null;
   for (const ev of ["pointerdown", "keydown"])
     window.addEventListener(
       ev,
       (e) => {
         pressAt = Date.now();
-        pressOn = e.target;
+        press = e;
       },
       true,
     );
-  const PLAYER = '[data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="tweetPhoto"]';
+  // 點在影片的範圍裡（播放鍵不一定和影片包在同一層，GIF 就不是，所以看位置），或焦點在那則貼文裡按鍵
+  function pressedOn(video) {
+    if (!press || Date.now() - pressAt > 1500) return false;
+    if (press.type === "keydown") return !!press.target.closest && !!press.target.closest("[data-xc-focal]");
+    const b = video.getBoundingClientRect();
+    return press.clientX >= b.left && press.clientX <= b.right && press.clientY >= b.top && press.clientY <= b.bottom;
+  }
   const pressed = new WeakSet();
   const origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
     if (!pressed.has(this) && this.closest("[data-xc-focal]")) {
-      const player = this.closest(PLAYER) || this;
-      if (Date.now() - pressAt < 1500 && pressOn && player.contains(pressOn)) pressed.add(this);
+      if (pressedOn(this)) pressed.add(this);
       else return Promise.reject(new DOMException("play() failed because the user didn't interact", "NotAllowedError"));
     }
     return origPlay.apply(this, arguments);
