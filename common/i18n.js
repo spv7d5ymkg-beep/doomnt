@@ -21,7 +21,7 @@ var doomntI18n = (() => {
       options: "選項",
       settings: "設定",
       grayTitle: "灰階模式",
-      grayDesc: "整個網站變成黑白，包含影片和圖片",
+      grayDesc: "影片、貼文和圖片變成黑白，介面和頭像不變",
       // 自我檢查（common/health.js）
       healthOk: "功能運作正常（已檢查 {n} 項）",
       healthWarn: "{n} 個功能可能失效，網站可能改版了：",
@@ -98,7 +98,7 @@ var doomntI18n = (() => {
       options: "Options",
       settings: "Settings",
       grayTitle: "Greyscale",
-      grayDesc: "Turns the whole site black and white, including videos and images",
+      grayDesc: "Turns videos, posts and images black and white; the interface and profile pictures keep their colors",
       healthOk: "Everything is working ({n} checks)",
       healthWarn: "{n} features may be broken; the site may have changed:",
       healthNone: "No checks yet; open this site to run them",

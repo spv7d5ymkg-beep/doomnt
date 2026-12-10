@@ -1,9 +1,28 @@
-/* 灰階模式（common/gray.js 在開關開啟時加上 html.doomnt-gray）：整個網站變成黑白，包含影片和圖片。
-   濾鏡放在 <html> 上：放在根元素時不會影響 position: fixed 的元素（放在其他元素上會）。
-   全螢幕的元素（影片播放器）畫在最上層，另外再套一次，確定全螢幕時也是黑白 */
-html.doomnt-gray {
-  filter: grayscale(1) !important;
-}
-html.doomnt-gray :fullscreen {
+/* 灰階模式（common/gray.js 在開關開啟時加上 html.doomnt-gray）：只有內容變黑白——影片、貼文的圖片與文字、附件、連結預覽圖。
+   介面和頭像維持彩色（使用者 2026-12-10 要的）。濾鏡一律放在圖片、影片自己身上，不放在外層：
+   外層的濾鏡會連裡面的按鈕、頭像一起變黑白，也會弄亂 position: fixed */
+
+/* 每個網站：影片（全螢幕時也是同一個 <video>） */
+html.doomnt-gray video,
+
+/* YouTube：開始播放前的封面、拖曳進度條的預覽圖、社群貼文的圖片、還露出來的縮圖 */
+html.doomnt-gray .ytp-cued-thumbnail-overlay-image,
+html.doomnt-gray .ytp-storyboard-framepreview-img,
+html.doomnt-gray .ytp-tooltip-bg,
+html.doomnt-gray ytd-backstage-image-renderer img,
+html.doomnt-gray ytd-post-multi-image-renderer img,
+html.doomnt-gray ytd-thumbnail img,
+html.doomnt-gray yt-thumbnail-view-model img,
+
+/* Instagram：Doomn't 的格狀版面、貼文圖片（padding-bottom 撐出比例的框）；其他大圖（限時動態等）由 gray.js 照圖片大小標 data-doomnt-gray */
+html.doomnt-gray .igc-tile > img,
+html.doomnt-gray div[style*="padding-bottom"] > img,
+html.doomnt-gray img[data-doomnt-gray],
+
+/* X：貼文文字、圖片、連結預覽、大圖檢視、Doomn't 的預覽小視窗 */
+html.doomnt-gray [data-testid="tweetText"],
+html.doomnt-gray :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="card.wrapper"], [data-testid="article-cover-image"], [data-testid="swipe-to-dismiss"]) :is(img, [style*="background-image"]),
+html.doomnt-gray a:is([href*="/photo/"], [href*="/video/"]):not([data-testid^="UserAvatar"] *) :is(img, [style*="background-image"]),
+html.doomnt-gray #xc-preview img {
   filter: grayscale(1) !important;
 }

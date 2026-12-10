@@ -55,7 +55,7 @@ A Chrome extension that stops endless scrolling on YouTube and Instagram. It hid
 
 ## Greyscale
 
-- Click the Doomn't icon in the toolbar and expand YouTube, Instagram or X under Settings to turn on Greyscale for that site: the whole site turns black and white, including videos and images (off by default)
+- Click the Doomn't icon in the toolbar and expand YouTube, Instagram or X under Settings to turn on Greyscale for that site: videos, posts and images turn black and white while the interface and profile pictures keep their colors (off by default)
 
 ## Self-check
 
