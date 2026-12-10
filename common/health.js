@@ -60,8 +60,8 @@
           !watch || !flexy || playlist || chat
             ? null
             : !q("#related, #secondary yt-lockup-view-model, #secondary ytd-compact-video-renderer", flexy).some(vis),
-        // 直播：聊天室有顯示
-        ytLiveChat: !watch || !chat ? null : vis(chat),
+        // 直播：聊天室有顯示（主持人關掉聊天室的直播，YouTube 自己把空的框藏起來：hide-chat-frame，不算）
+        ytLiveChat: !watch || !chat || chat.hasAttribute("hide-chat-frame") ? null : vis(chat),
         // 清單頁：影片長度有讀到
         ytDuration: !enough ? null : items.filter((i) => i.querySelector("ytc-duration")).length >= items.length / 2,
         // 清單頁：縮圖有藏起來

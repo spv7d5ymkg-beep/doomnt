@@ -19,6 +19,8 @@
   `.html5-video-container` 本身高度是 0。→ 用 CSS 讓容器和影片都填滿播放器，比例交給 `object-fit: contain`。
 - `ytd-watch-flexy` 的屬性決定版面：`is-two-columns_`（寬度 ≥ 約 1000px）、`theater`、`fullscreen`、
   `live-chat-present-and-expanded`（直播；舊名 `live-chat-present`）。屬性名稱會改，改了規則就失效。
+- 主持人關掉聊天室的直播（「Chat is disabled for this live stream.」）：`ytd-live-chat-frame` 還在，但帶 `collapsed`、`hide-chat-frame`，
+  YouTube 自己 `display: none`（2026-12-10 量）。自我檢查的 ytLiveChat 曾因此誤報（2.80.2 修）。
 - 直播是否有聊天室要等正式版面載入後才知道（簡化版面階段分不出來）。
 - 迷你播放器：`#movie_player` 被搬到右下角（400×225），同一個元素。
 
