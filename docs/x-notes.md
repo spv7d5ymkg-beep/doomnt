@@ -482,3 +482,15 @@
 - `?` 打開 Doomn't 的快速鍵清單（2.82.0），取代 X 的那張；清單內容在 common/i18n.js 的 X_KEYS，彈出視窗共用，改快速鍵時要一起改。
 - 測試：Vimium 攔走 j／k，按 i 之後它的提示框（iframe）又會擋住 Claude in Chrome（Cannot access a chrome-extension:// URL），
   所以是暫時拿掉 isTrusted 檢查、用模擬按鍵測的（測完已還原）。l、b 會真的按讚／存書籤，沒有實際按過，只確認按鈕找得到。
+
+## 換回 X 自己的清單（3.0.0，2026-12-10）
+
+使用者要的：不要卡片、用 X 自己的清單，保留分頁、藏圖片、藍色主題和藍鳥。**以上 2b、2c、樹狀回覆、卡片等各節（2.57～2.83）只是紀錄，程式已經拿掉。**
+- 分頁（content.js 的 syncPages）：只動裝格子的容器（負 margin-top + clip-path + 高度），上下界用畫面上格子的 translateY，不動任何格子。
+  在 MutationObserver 裡就算好（畫出來之前）。量到：下一頁、上一頁、第一頁、捲動、從貼文回來都不跳。
+- 以前（2.54～2.56）會跳的主因：X 在格子放進頁面的同一個工作裡（componentDidMount）就量高度，MutationObserver 來不及藏圖片，
+  X 先量到有圖片的高度（差 752px），之後再修正、自己 scrollBy。改成 x/hook.js 攔 appendChild／insertBefore，
+  放進去的同一刻發 doomnt-cell 事件（DOM 事件是同步的，跨得過 isolated world），content.js 當場藏好。
+- X 從貼文回來時最晚 3.7 秒還會自己改一次捲動位置 → restoreScroll 守 4.5 秒。
+- X 的 j／k 會選到被裁掉的貼文，而且 X 記著自己選的（改焦點沒用）→ 頁尾、頁首擋下 j／k，選到頁外時擋下 l 等動作鍵（pageKey）。
+- 譯文：X 自己會附一些（「Translated from…」），剩下的由 translateNative 放在 tweetText 後面；引用的貼文不翻（拿不到 ID）。
