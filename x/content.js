@@ -26,7 +26,7 @@
   const SEEN_ID_CAP = 500; // 「追蹤中」最多記住幾則看過的貼文
   const VISIT_GAP_MS = 30 * 60 * 1000; // 「追蹤中」隔這麼久沒看才算新的一次（重新整理、點進貼文再回來都還是同一次）
   const HEARTBEAT_MS = 30 * 1000; // 停在「追蹤中」時多久記一次「最近還在看」
-  const PAGE_TOP = 60; // 換頁後清單開頭離畫面頂端多遠（分頁列的高度）
+  const PAGE_TOP = 52; // 換頁後清單開頭離畫面頂端多遠（個人頁的標題列高 53px；再多的話，上面分頁列的藍線會露出來）
 
   const root = document.documentElement;
   // 一開始就加：等第一次檢查才加的話，右欄會先閃一下（判斷同 isWide）
@@ -455,6 +455,9 @@
       return l;
     }
   }
+  // Grok 的譯文裡 < > & 是 HTML 寫法（&gt; 等，2026-12-10 看到）
+  const ENTITY = { lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'" };
+  const unescapeTr = (x) => x.replace(/&(lt|gt|amp|quot|#39);/g, (_, k) => ENTITY[k]);
   function translateNative(arts) {
     for (const art of arts || document.querySelectorAll('article[data-testid="tweet"]')) {
       const text = own(art, '[data-testid="tweetText"]')[0];
@@ -466,18 +469,21 @@
       const tr = to && !/^zh-/.test(to) ? trCache.get(id) : null;
       const grok = to && to !== "zh-TW" && !tr;
       if (grok) requestTr(p);
-      if (!tr) {
+      const out = tr ? unescapeTr(tr.text) : "";
+      const flat = (x) => x.replace(/\s+/g, "").toLowerCase();
+      // 譯文和原文一樣：X 把語言判錯了（例如把英文短句當成印尼文），不用顯示
+      if (!tr || flat(out) === flat(p.text)) {
         if (box) box.remove();
         if (text) text.removeAttribute("data-xc-tr");
         continue;
       }
       const orig = showOrig.has(id);
-      const sig = [id, orig, doomntI18n.lang, tr.text.length].join("|");
+      const sig = [id, orig, doomntI18n.lang, out.length].join("|");
       if (text.hasAttribute("data-xc-tr") === orig) text.toggleAttribute("data-xc-tr", !orig);
       if (box && box.dataset.sig === sig) continue;
       const b = el("div", "xc-tr");
       b.dataset.sig = sig;
-      if (!orig) b.appendChild(el("div", "xc-tr-text", tr.text));
+      if (!orig) b.appendChild(el("div", "xc-tr-text", out));
       const note = el("button", "xc-tr-note", orig ? t("xShowTranslation") : t("xTranslated", { lang: langName(tr.from) }) + " · " + t("xShowOriginal"));
       note.type = "button";
       note.addEventListener("click", (e) => {
@@ -602,9 +608,9 @@
   window.addEventListener("scroll", () => pvEl && hidePreview(), { passive: true });
 
   // ---------- 哪些地方的清單要分頁 ----------
-  // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。/帳號/media 是圖片格狀，不分頁
+  // 個人頁：網址是 /帳號 或 /帳號/with_replies 等，而且頁面上有個人頁的名稱區塊（/explore、/notifications 等沒有）。/帳號/media 的影片清單也分頁；照片是格狀，沒有貼文 ID，自然不分頁
   const GLOBAL_RE = /^\/i\/jf\/global-trending\//;
-  const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|highlights|articles|superfollows))?\/?$/;
+  const PROFILE_RE = /^\/[A-Za-z0-9_]{1,15}(\/(with_replies|reposts|media|highlights|articles|superfollows))?\/?$/;
   function viewInfo() {
     const u = pageUrl();
     const p = u.pathname;
