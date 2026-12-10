@@ -263,7 +263,7 @@ html.xc-classic #xc-pager button {
   height: 4px;
   border-radius: 2px;
   background: #ff4f1a;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, calc(-50% - 26px)); /* 還沒點：停在最上面，點了從這裡開始劃 */
 }
 [data-xc-hold="run"]::after {
   animation: xc-hold 5s linear var(--xc-hold, 0ms) both;
