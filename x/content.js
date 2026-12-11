@@ -1,5 +1,5 @@
 // X（x.com）：用 X 自己的清單，加上分頁、不顯示圖片和影片（3.0.0 起；使用者 2026-12-10 決定，2.57～2.83 是 Doomn't 自己畫清單）。
-// 1. 首頁：清單完全由 X 排，x/hook.js 一次只給 X 10 或 30 則，底下是「再看 N 則」（等 5 秒）。見 homeFeed。
+// 1. 首頁：清單完全由 X 排，x/hook.js 一次只給 X 10 或 30 則，底下是「再看 N 則」（等 20 秒）。見 homeFeed。
 //    其他頁面：分頁。X 的清單照樣由 X 畫，Doomn't 一次只露出 10 或 30 則，底下是分頁按鈕（下一頁要等 5 秒）。見 syncPages。
 // 2. 清單和回覆裡的圖片、影片、連結大圖不顯示，換成時間後面的小標籤（img vid link）；點進貼文是模糊的，點圖片再等 5 秒才看得到。
 // 3. 「追蹤中」：上次看到的地方畫一條線，線下的舊貼文變淡。
@@ -22,6 +22,7 @@
   const PAGE_SIZES = [10, 30];
   const PAGE_SIZE = 10;
   const NEXT_WAIT_S = 5; // 按「下一頁」要等幾秒才換頁（上一頁不用等；2026-12-05 使用者要的）
+  const MORE_WAIT_S = 20; // 首頁的「再看 N 則」要等幾秒（使用者 2026-12-11 從 5 秒改的）
   const VISIBLE_RATIO = 0.5; // 「追蹤中」：貼文至少這個比例在畫面裡才算看過
   const DWELL_MS = 1000; // 而且要停留這麼久
   const SEEN_ID_CAP = 500; // 「追蹤中」最多記住幾則看過的貼文
@@ -910,7 +911,7 @@
       return;
     }
     doomntStat("nextAsk");
-    const w = (nextWait = { v: shown, page: shown.page, until: Date.now() + NEXT_WAIT_S * 1000 });
+    const w = (nextWait = { v: shown, page: shown.page, until: Date.now() + (shown.home ? MORE_WAIT_S : NEXT_WAIT_S) * 1000 });
     w.timer = setInterval(() => {
       if (nextWait !== w) return;
       if (shown !== w.v || w.v.page !== w.page) return clearNextWait();

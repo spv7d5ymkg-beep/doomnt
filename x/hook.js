@@ -92,17 +92,17 @@
   const feeds = new Map(); // key → { at, text, headers, top: 看過的最上面的 cursor, news: 還沒按出來的新貼文（回應的 JSON） }
   let mergeUntil = 0; // 剛按過「顯示 N 則貼文」：到這個時間以前拿到的新貼文直接併進去
   // 回應裡的貼文：{ entries, top: 最上面的 cursor }
+  function lineOf(o, n) {
+    if (!o || typeof o !== "object" || n > 5) return null;
+    if (Array.isArray(o.instructions)) return o;
+    for (const k in o) {
+      const r = lineOf(o[k], n + 1);
+      if (r) return r;
+    }
+    return null;
+  }
   function timelineOf(json) {
-    const find = (o, n) => {
-      if (!o || typeof o !== "object" || n > 5) return null;
-      if (Array.isArray(o.instructions)) return o;
-      for (const k in o) {
-        const r = find(o[k], n + 1);
-        if (r) return r;
-      }
-      return null;
-    };
-    const t = find(json && json.data, 0);
+    const t = lineOf(json && json.data, 0);
     const add = t && t.instructions.find((i) => i.type === "TimelineAddEntries" && Array.isArray(i.entries));
     const top = add && add.entries.find((x) => /^cursor-top/.test(x.entryId));
     return add ? { entries: add.entries, set: (list) => (add.entries = list), top } : null;
@@ -193,8 +193,8 @@
         const t = timelineOf(json);
         if (!t) return;
         if (t.top) f.top.add(t.top.content.value);
+        if (Date.now() >= mergeUntil) return; // 沒按「顯示新貼文」拿到的不給 X 看，也不存
         if (t.entries.some((e) => !/^cursor-/.test(e.entryId))) f.news.push(json);
-        if (Date.now() >= mergeUntil) return;
         if (f.news.length) mergeNews(q.key);
         else save(q.key, f); // 沒有新貼文：存著的那一份就是最新的
       } catch {}
@@ -220,6 +220,7 @@
   // 看不懂的回應原封不動給 X。
   const bottoms = new Map(); // 往下的 cursor → { key, rest: 剩下的貼文, real: 真的 cursor 那一項, shell: 回應的外殼, headers }
   const held = new Map(); // key → 留著的請求 { x, go }
+  const tail = new Map(); // key → 目前最下面那一段（bottoms 的值）
   const given = new Map(); // key → 給過 X 的貼文 ID（content.js 用畫面上的貼文問是哪一個分頁）
   const newer = new Map(); // key → 伺服器上有幾則新貼文還沒給 X
   let seq = 0;
@@ -255,9 +256,11 @@
       end.content.value = value;
       bottoms.set(value, { key, rest, real, shell, headers });
     } else if (real) bottoms.set(real.content.value, { key });
+    if (end) tail.set(key, bottoms.get(end.content.value));
     return end ? [...take, end] : take;
   }
-  function cut(text, key, headers) {
+  // clear：按了「顯示新貼文」，X 先清空清單，只留最新的 N 則（使用者 2026-12-11 要的）
+  function cut(text, key, headers, clear) {
     try {
       const json = JSON.parse(text);
       const t = timelineOf(json);
@@ -272,6 +275,8 @@
       t.set([]);
       const shell = JSON.stringify(json);
       t.set([...marks, ...piece(key, list, real, shell, headers)]);
+      const line = lineOf(json.data, 0);
+      if (clear) line.instructions = [{ type: "TimelineClearCache" }, ...line.instructions.filter((i) => i.type !== "TimelineClearCache")];
       return JSON.stringify(json);
     } catch {
       return text;
@@ -306,36 +311,33 @@
     let text = raw;
     if (!q.cursor || bottoms.has(q.cursor)) {
       if (!q.cursor) newer.delete(q.key);
-      text = cut(raw, q.key, x.getAllResponseHeaders());
+      text = cut(raw, q.key, x.getAllResponseHeaders(), !q.cursor && Date.now() < mergeUntil);
     } else if (f && f.top.has(q.cursor)) {
       if (Date.now() >= mergeUntil) text = withhold(raw, q);
       else {
         newer.delete(q.key);
-        note(q.key, raw);
+        // 併進存著的那一份，整份重新從最新的 N 則開始；以前看過的也要再按「再看 N 則」
+        try {
+          f.news.push(JSON.parse(raw));
+        } catch {}
+        mergeNews(q.key);
+        text = cut(f.text, q.key, f.headers, true);
       }
     }
     if (text === raw) return;
     for (const k of ["responseText", "response"]) Object.defineProperty(x, k, { configurable: true, value: text });
   }
   function hold(x, q, args) {
-    const b = bottoms.get(q.cursor);
-    held.set(b.key, {
+    const { key } = bottoms.get(q.cursor);
+    held.set(key, {
       x,
       go() {
+        const b = tail.get(key) || bottoms.get(q.cursor); // 留著的期間按過「顯示新貼文」：從新的那一段接下去
         if (!b.rest) return origSend.apply(x, args);
         const json = JSON.parse(b.shell);
         const t = timelineOf(json);
         t.set(piece(b.key, b.rest, b.real, b.shell, b.headers));
-        const find = (o, n) => {
-          if (!o || typeof o !== "object" || n > 5) return null;
-          if (Array.isArray(o.instructions)) return o;
-          for (const k in o) {
-            const r = find(o[k], n + 1);
-            if (r) return r;
-          }
-          return null;
-        };
-        const line = find(json.data, 0);
+        const line = lineOf(json.data, 0);
         line.instructions = line.instructions.filter((i) => i.type === "TimelineAddEntries"); // 不要清掉上面的
         x.__dxServed = true;
         answer(x, b, JSON.stringify(json));
