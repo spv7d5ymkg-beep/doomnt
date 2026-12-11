@@ -25,7 +25,8 @@
   try {
     if (localStorage.getItem(LOCAL_KEY)) document.documentElement.classList.add("doomnt-gray");
   } catch {}
-  // Instagram 的內容圖和頭像沒有穩定的標記可以分，用圖片原始大小分：頭像、精選動態封面最大 320px，內容都更大（2026-12-10）
+  // Instagram：大部分內容圖由 gray.css 照網址判斷（等 load 才標的話會先彩色一下，使用者 2026-12-11 回報）。
+  // 剩下的（網址看不出來的）沒有穩定的標記可以分，用圖片原始大小分：頭像、精選動態封面最大 320px，內容都更大（2026-12-10）
   if (key === "grayInstagram")
     document.addEventListener(
       "load",

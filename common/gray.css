@@ -14,9 +14,11 @@ html.doomnt-gray ytd-post-multi-image-renderer img,
 html.doomnt-gray ytd-thumbnail img,
 html.doomnt-gray yt-thumbnail-view-model img,
 
-/* Instagram：Doomn't 的格狀版面、貼文圖片（padding-bottom 撐出比例的框）；其他大圖（限時動態等）由 gray.js 照圖片大小標 data-doomnt-gray */
+/* Instagram：Doomn't 的格狀版面、貼文圖片（padding-bottom 撐出比例的框）；網址裡 -15/ 是內容圖（-19/ 是頭像、s150x150 是精選動態封面），圖片一出現就變黑白；剩下的大圖由 gray.js 載入後照圖片大小標 data-doomnt-gray */
 html.doomnt-gray .igc-tile > img,
 html.doomnt-gray div[style*="padding-bottom"] > img,
+html.doomnt-gray img[src*="cdninstagram.com/"][src*="-15/"]:not([src*="s150x150"]),
+html.doomnt-gray img[src*="fbcdn.net/"][src*="-15/"]:not([src*="s150x150"]),
 html.doomnt-gray img[data-doomnt-gray],
 
 /* X 的 Explore、Global Trending：橫幅和分類的圖 */
