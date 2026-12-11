@@ -7,7 +7,7 @@
     U+2B50, U+2B55, U+3030, U+303D, U+3297, U+3299, U+FE0F, U+1F000-1FAFF, U+E0020-E007F;
 }
 /* X（x.com）：class 由 x/content.js 加在 <html> 上
-   xc-home：在 /home；xc-wide：右欄拿掉；xc-noalgo：關掉演算法推薦
+   xc-home：在 /home；xc-wide：右欄拿掉（首頁、私訊除外）；xc-noalgo：關掉演算法推薦
    顏色：--xc-fg、--xc-bg 是 X 目前主題的前景、背景色（content.js 從 <body> 讀來），灰色 rgb(113,118,123) 是 X 自己的次要文字色；
    Doomn't 的橘色 #ff4f1a 只用在「上次看到這裡」的線 */
 

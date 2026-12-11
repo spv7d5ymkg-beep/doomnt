@@ -250,6 +250,7 @@
   (3) 開始的位置變動時（X 重新量上一頁的高度），容器的 margin 改了瀏覽器的捲動錨定會暫停，所以自己把捲動位置反向調整同樣的距離。
 
 ## 3a2. 右欄拿掉、中間加寬（2026-12-02）
+- 首頁除外（3.9.3，使用者 2026-12-11 要回來的）：/home 不加 xc-wide，右欄是 X 原本的全部方塊，貼文欄 600px。
 - 右欄 `[data-testid="sidebarColumn"]` 直接 display: none。中間的 `primaryColumn` 有 max-width 600px，往下第 2 層（首頁）／第 4 層（個人頁）的 div（class 亂碼）也有，
   兩個都要拿掉清單才會變寬；後者用 JS 找 computed max-width 600px 的元素加 `data-xc-wide`。X 的虛擬清單會自己重新量每格的高度。
 - 私訊（/messages、/i/chat）是另一種版面，不加 `html.xc-wide`。

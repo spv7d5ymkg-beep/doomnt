@@ -30,7 +30,7 @@
 
   const root = document.documentElement;
   // 一開始就加：等第一次檢查才加的話，右欄會先閃一下（判斷同 isWide）
-  if (!/^\/(messages|i\/chat)(\/|$)/.test(location.pathname)) root.classList.add("xc-wide");
+  if (!/^\/(home|messages|i\/chat)(\/|$)/.test(location.pathname)) root.classList.add("xc-wide");
   const setClass = (el, name, on) => {
     if (el.classList.contains(name) !== on) el.classList.toggle(name, on);
   };
@@ -165,8 +165,9 @@
     return new URL(pageHref);
   }
   const isHome = () => pageUrl().pathname === "/home";
-  // 右欄整個拿掉、中間那欄加寬（style.css 的 html.xc-wide）；私訊是另一種版面（右邊是對話內容），不動
-  const isWide = () => !/^\/(messages|i\/chat)(\/|$)/.test(pageUrl().pathname);
+  // 右欄整個拿掉、中間那欄加寬（style.css 的 html.xc-wide）；私訊是另一種版面（右邊是對話內容），不動。
+  // 首頁留著右欄（今日新聞、正在發生等，使用者 2026-12-11 要回來的）
+  const isWide = () => !/^\/(home|messages|i\/chat)(\/|$)/.test(pageUrl().pathname);
   const storyId = () => (pageUrl().pathname.match(/^\/i\/trending\/(\d+)/) || [])[1] || null;
   const column = () => document.querySelector('[data-testid="primaryColumn"]');
   function timelineSection() {
