@@ -297,7 +297,7 @@
   // X 的清單上面變高時會 window.scrollBy 讓畫面不動；分頁時 x/content.js 已經補過（data-doomnt-owed），扣掉，不然會修過頭、貼文跳一下
   const origBy = window.scrollBy;
   window.scrollBy = function (x, y) {
-    document.dispatchEvent(new CustomEvent("doomnt-scrollby"));
+    document.dispatchEvent(new CustomEvent("doomnt-scrollby", { detail: typeof y === "number" ? y : 0 }));
     // 剛切到首頁的分頁、還在最上面：X 會捲走再捲回來，整個不要
     if (document.documentElement.dataset.doomntOwed === "all") return;
     const owed = parseFloat(document.documentElement.dataset.doomntOwed) || 0;

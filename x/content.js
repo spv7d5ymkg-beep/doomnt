@@ -513,6 +513,12 @@
       if (/^(user|media|lists)$/.test(f)) return null; // 帳號、圖片、列表的搜尋結果不是貼文清單
       return { key: "search|" + (u.searchParams.get("q") || "") + "|" + f };
     }
+    // 書籤：X 搬到 /i/history 了，跟「喜歡的」放在同一頁，用分頁分開（2026-12-11）
+    if (/^\/i\/history\/?/.test(p)) {
+      const list = tabList();
+      const i = list ? [...list.querySelectorAll('[role="tab"]')].findIndex((x) => x.getAttribute("aria-selected") === "true") : -1;
+      return i < 0 ? null : { key: "history|" + p + u.search + "|" + i };
+    }
     if (/^\/i\/(lists\/\d+|bookmarks)/.test(p)) return { key: "list|" + p };
     const col = column();
     if (PROFILE_RE.test(p) && col && col.querySelector('[data-testid="UserName"]')) return { key: "profile|" + p.replace(/\/$/, "").toLowerCase() };
@@ -702,7 +708,12 @@
       setVar(list, "--xc-to", Math.max(end, start + 1));
     }
     // 剛出現的清單：X 先用估的高度排格子、或只畫出一部分，慢慢才排好，貼文會跳來跳去。排好前先不顯示（最多 1.5 秒）
-    const loose = wrong || (seen.length > 0 && early && (v.fresh || !settled(list, start, v.order.length ? end : 0)));
+    let loose = wrong || (seen.length > 0 && early && (v.fresh || !settled(list, start, v.order.length ? end : 0)));
+    // 按上一頁回到第 2 頁以後：排好以後 X 還會 scrollBy 幾千 px（Doomn't 不讓它捲），接著 0.2 秒左右把貼文畫到別的地方，
+    // 貼文會出現、消失、再出現（2026-12-11 量到）。等它捲過了、又排好了才顯示；一直沒捲的話，排好 0.5 秒後顯示
+    if (loose || !seen.length) v.okAt = 0;
+    else if (!v.okAt) v.okAt = Date.now();
+    if (!loose && v.okAt && v.was && v.page && early) loose = !(bigBy > listAt && Date.now() - bigBy > 150) && Date.now() - v.okAt < 500;
     if (list.hasAttribute("data-xc-loose") !== loose) list.toggleAttribute("data-xc-loose", loose);
     if (loose) poke();
     // 貼文還沒出來（或還沒排好）：分頁按鈕、新貼文那一列也先不顯示
@@ -766,8 +777,10 @@
   }
   // X 要 scrollBy 修正位置（x/hook.js 同步通知）：把 margin 已經補掉的距離寫在 <html> 上，x/hook.js 扣掉再捲
   let owed = { px: 0, at: 0 };
-  document.addEventListener("doomnt-scrollby", () => {
+  let bigBy = 0; // X 最近一次要捲很遠的時間
+  document.addEventListener("doomnt-scrollby", (e) => {
     if (dead) return;
+    if (Math.abs(e.detail) > 500) bigBy = Date.now();
     syncPages();
     const fresh = shown && shown.home && !shown.page && !restoreTo && window.scrollY < 2 && userScrolled < listAt && Date.now() - listAt < 1500;
     // 按上一頁回來：X 照估的位置捲，Doomn't 已經捲回原本的位置了（restoreScroll）
@@ -1131,11 +1144,14 @@
     }
     if (!list || now - gapSince > 8000) return gapMoves.disconnect();
     const cells = cellsInOrder(list);
+    // 只看主貼文下面的：上面補進被回覆的那幾則時位置也是估的，從那裡算的話會把主貼文自己藏起來（2026-12-11 量到）
+    const id = focalId();
+    const me = cells.findIndex((c) => idIn(c) === id);
     let at = null;
     let bad = -1;
     cells.forEach((c, i) => {
       const y = cellTop(c);
-      if (bad < 0 && at !== null && Math.abs(y - at) > 2) bad = i;
+      if (bad < 0 && at !== null && i > me && Math.abs(y - at) > 2) bad = i;
       at = y + c.offsetHeight;
     });
     if (bad < 0) gapAt = 0;
@@ -1382,6 +1398,15 @@
       console.error("[Doomn't] cell", err);
     }
   });
+  // 同一行的標籤合起來：兩張圖不在同一塊裡時是 img img → img×2
+  function joinTags(list) {
+    const n = new Map();
+    for (const x of list) {
+      const m = x.match(/^(.*?)(?:×(\d+))?$/);
+      n.set(m[1], (n.get(m[1]) || 0) + (+m[2] || 1));
+    }
+    return [...n].map(([k, c]) => (c > 1 ? k + "×" + c : k)).join(" ");
+  }
   function hideMediaIn(arts) {
     if (dead || !arts.size) return;
     const focal = focalId();
@@ -1397,7 +1422,7 @@
         if (line) lines.set(line, (lines.get(line) || []).concat(list));
       });
       for (const [line, list] of lines) {
-        const v = list.join(" ");
+        const v = joinTags(list);
         if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
       }
     }
@@ -1422,7 +1447,7 @@
     for (const el of document.querySelectorAll("[data-xc-media]")) if (!boxes.has(el)) el.removeAttribute("data-xc-media");
     for (const el of document.querySelectorAll("[data-xc-emoji]")) if (!emojis.has(el)) el.removeAttribute("data-xc-emoji");
     for (const [line, list] of emojis) {
-      const v = list.join(" ");
+      const v = joinTags(list);
       if (line.getAttribute("data-xc-emoji") !== v) line.setAttribute("data-xc-emoji", v);
     }
   }
@@ -1439,7 +1464,7 @@
   //   「預設」白底模式不換背景（顏色對不上），只換藍色。
   //   強調色只換藍色：X 的其他強調色選項（黃、粉紅、紫、橘、綠）和按讚的粉紅、轉推的綠是同一組顏色，換了會改到它們。
   const LOCAL_LOOK = "doomntXLook";
-  const RGB_RE = /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(\s*,\s*[\d.]+)?\s*\)/g;
+  const RGB_RE = /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(\s*,\s*(?:[\d.]+|var\(--[\w-]+\)))?\s*\)/g; // 透明度也可能是 var(--…)（Global Trending 頁，2026-12-11）
   const TEXT_PROPS = /^(color|fill|stroke|caret-color|-webkit-text-fill-color|text-decoration-color)$/;
   // X 純黑模式的顏色 → 舊 Twitter Dim；text: false 表示文字顏色不換（黑色字只出現在白色按鈕上）
   const PALETTE = {

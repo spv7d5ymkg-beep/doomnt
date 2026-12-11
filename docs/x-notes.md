@@ -557,3 +557,15 @@
   primaryColumn 同時留 min-height（xc-ptab），還在載入、沒有貼文的分頁也捲得到。
 - 按上一頁不算換分頁：照舊回到原本的位置。剛按過上一頁就點分頁，算換分頁（popAt 歸零）。
 - 錄影量過：往下捲過、在最上面、快速連點、空的分頁、從貼文按上一頁、切完馬上自己捲，都沒有一格停在別的地方。
+
+## 逐頁視覺檢查（3.9.2，2026-12-11）
+
+- 第 2 頁以後按上一頁：貼文出現、消失、再出現。X 排好後還會 scrollBy 幾千 px（Doomn't 不讓它捲），接著把貼文畫到別的地方約 0.2 秒。
+  等它捲過、又排好才顯示（bigBy、v.okAt）。代價：清單出現後空白約 0.65 秒（X 自己要這麼久才排好）。
+- 點開回覆：3.9.0 的 settleReplies 把主貼文自己藏起來 0.2 秒 → 只看主貼文下面的格子。
+- X 把書籤搬到 /i/history（書籤和「喜歡的」兩個分頁）：沒有分頁、按上一頁會跳 → viewInfo 加上。
+- 舊 Twitter 主題：Global Trending 頁是純黑的，顏色寫成 rgba(0, 0, 0, var(--jbgo)) → RGB_RE 的透明度也認 var(--…)。
+- 灰階：Explore 的新聞縮圖（aria-label="trend-image"）、橫幅、Global Trending 分類的圖（img.jf-element.object-cover）也變黑白。
+- 標籤「img img」→「img×2」（joinTags）。
+- 量的方法：每格畫面用 elementFromPoint 取樣 18 點，變了又變回去就是閃動；再加 layout-shift。取樣 120 點會把頁面拖到 11fps，不要用。
+- 沒測到：窄視窗（resize_window 沒作用）、觸控板慣性捲動。
