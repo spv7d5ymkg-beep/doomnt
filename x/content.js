@@ -666,7 +666,7 @@
         v.page = 0;
         v.order = [];
         v.top.clear();
-        v.y = 0;
+        v.y = restoreTo && ptab && info.key === "profile|" + ptab.path ? ptab.y : 0;
       }
     }
     if (paged && paged !== list) clearPages();
@@ -1013,6 +1013,54 @@
     },
     { passive: true },
   );
+
+  // ---------- 個人頁換分頁（貼文、回覆、影音…） ----------
+  // X 換分頁時捲動位置不動，但內容先變短、瀏覽器就把位置往上擠，每次停的地方都不一樣（2026-12-11）。
+  // 換了就固定捲到分頁列剛好在標題列下面；中間那欄留夠高（style.css 的 xc-ptab），還在載入或貼文很少的分頁才捲得到
+  const PTAB_RE = /^\/([A-Za-z0-9_]{1,15})(\/(with_replies|reposts|media|highlights|articles|superfollows|likes|affiliates))?\/?$/;
+  let ptab = null; // { handle, path, y: 換分頁後捲到哪（沒換過是 0） }
+  // 點分頁不是按上一頁：剛按過上一頁就點分頁，也要從第 1 頁開始
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (ptab && e.target.closest && e.target.closest('[data-testid="primaryColumn"] [role="tablist"] a[href]')) popAt = 0;
+    },
+    true,
+  );
+  function profileTabs(handle) {
+    const col = column();
+    if (!col || !col.querySelector('[data-testid="UserName"]')) return null;
+    for (const a of col.querySelectorAll('[role="tablist"] a[href]'))
+      if (a.getAttribute("href").toLowerCase() === "/" + handle) return a.closest('[role="tablist"]');
+    return null;
+  }
+  // 要在畫出來之前叫（MutationObserver），才不會先看到擠上去的位置
+  function pinProfileTab() {
+    const path = pageUrl().pathname.replace(/\/$/, "").toLowerCase();
+    const m = path.match(PTAB_RE);
+    if (!m) {
+      // 點進貼文等：記著這個人，按上一頁回來時還要留一樣的高度
+      if (ptab) ptab.away = true;
+      setClass(root, "xc-ptab", false);
+      return;
+    }
+    if (!ptab || ptab.handle !== m[1]) ptab = { handle: m[1], path, y: 0 };
+    const same = ptab.path === path;
+    if (same || ptab.away || Date.now() - popAt < 4000) {
+      ptab.path = path;
+      ptab.away = false;
+      setClass(root, "xc-ptab", ptab.y > 0);
+      return;
+    }
+    const bar = profileTabs(m[1]);
+    if (!bar) return; // X 還沒畫好：下次再看
+    ptab.path = path;
+    ptab.y = Math.max(0, Math.round(bar.getBoundingClientRect().top + window.scrollY - PAGE_TOP - 1));
+    root.style.setProperty("--xc-ptab", ptab.y + "px");
+    setClass(root, "xc-ptab", ptab.y > 0);
+    window.scrollTo({ top: ptab.y, behavior: "instant" });
+    restoreScroll(ptab.y, 2500);
+  }
 
   // ---------- 「追蹤中」：上次看到的地方畫一條線，線下的變淡 ----------
   function markSeen(v) {
@@ -1704,6 +1752,7 @@
       console.error("[Doomn't] hideMediaNow", err);
     }
     try {
+      pinProfileTab();
       syncPages();
       settleReplies();
     } catch (err) {

@@ -25,6 +25,10 @@ html {
   scrollbar-gutter: stable;
   margin-right: 0 !important; /* X 開發文視窗時會加 10px 補捲軸的位置，已經留著了 */
 }
+/* 個人頁換過分頁：再短的分頁也捲得到分頁列在最上面的位置（content.js 的 pinProfileTab） */
+html.xc-ptab [data-testid="primaryColumn"] {
+  min-height: calc(var(--xc-ptab) + 100vh) !important;
+}
 [data-xc-loose] {
   visibility: hidden !important;
 }
