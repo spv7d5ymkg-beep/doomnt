@@ -62,7 +62,7 @@ var doomntStat = () => {};
   let atEnd = false;
   let lastPage = "";
   function watch() {
-    const pager = document.querySelector("#xc-pager, #igc-pager, #ytc-pager");
+    const pager = document.querySelector("#xc-pager, #xc-more, #igc-pager, #ytc-pager");
     const r = pager && pager.checkVisibility({ visibilityProperty: true }) && pager.getBoundingClientRect();
     const end = !!r && r.height > 0 && r.top < window.innerHeight && r.bottom > 0;
     if (end && !atEnd) doomntStat("pageEnd");

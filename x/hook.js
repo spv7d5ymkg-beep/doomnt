@@ -2,12 +2,14 @@
 // 1. X 的清單放進一格（cellInnerDiv）的同一刻通知 x/content.js（doomnt-cell 事件，同步）：在 X 量那一格的高度之前藏好圖片，
 //    不然 X 先量到有圖片的高度、之後再修正，貼文會跳（2026-12-10 量到）。
 // 2. 5 分鐘倒數中重新整理：首頁看到的還是同一批貼文（sendHome）。
+//    首頁一次只給 X 10／30 則，下一批等使用者按（hold）；新貼文等使用者按（withhold）。
 // 3. x/content.js 要翻譯時（{ dx: "translate" }），用 X 自己最近一個請求的登入標頭呼叫 Grok 翻譯，回傳 { dx: "translated" }。
 // 2.57～2.83 這裡還負責向 X 拿時間軸資料；3.0 起清單由 X 自己畫，不需要了。
 (function () {
   if (window.__doomntXHook) return;
   window.__doomntXHook = true;
 
+  const HOME_OP = /\/graphql\/[^/]+\/(HomeTimeline|HomeLatestTimeline|ListLatestTweetsTimeline|ListRankedTweetsTimeline)(?:\?|$)/;
   const P = XMLHttpRequest.prototype;
   const origOpen = P.open;
   const origSetHeader = P.setRequestHeader;
@@ -15,6 +17,7 @@
 
   P.open = function (method, url) {
     this.__dx = { m: String(method), u: String(url), h: {} };
+    if (HOME_OP.test(this.__dx.u)) this.addEventListener("readystatechange", () => rewrite(this));
     return origOpen.apply(this, arguments);
   };
   P.setRequestHeader = function (k, v) {
@@ -31,7 +34,11 @@
       for (const [k, v] of Object.entries(d.h)) if (AUTH_HEADERS.test(k)) h[k] = v;
       if (h.authorization || h.Authorization) authHeaders = h;
       const q = homeQuery(d, body);
-      if (q) return sendHome(this, q, arguments);
+      if (q) {
+        d.q = q;
+        if (bottoms.has(q.cursor)) return hold(this, q, arguments);
+      }
+      if (q && q.home) return sendHome(this, q, arguments);
     }
     return origSend.apply(this, arguments);
   };
@@ -48,13 +55,13 @@
     return at <= now && now - at < COOL_MS ? at : 0;
   };
   function homeQuery(d, body) {
-    if (location.pathname !== "/home") return null;
-    const m = d.u.match(/\/graphql\/[^/]+\/(HomeTimeline|HomeLatestTimeline|ListLatestTweetsTimeline|ListRankedTweetsTimeline)(?:\?|$)/);
+    const home = location.pathname === "/home";
+    const m = d.u.match(HOME_OP);
     if (!m) return null;
     try {
       const v = typeof body === "string" && body ? JSON.parse(body).variables : JSON.parse(new URL(d.u, location.origin).searchParams.get("variables"));
       const me = (document.cookie.match(/(?:^|; )twid=([^;]+)/) || [])[1] || "";
-      return { key: [me, m[1], v.tag || v.listId || ""].join("|"), cursor: v.cursor || "" };
+      return { key: [me, m[1], v.tag || v.listId || ""].join("|"), cursor: v.cursor || "", home };
     } catch {
       return null;
     }
@@ -139,7 +146,7 @@
     for (const key of feeds.keys()) mergeNews(key);
   });
   // 把存著的回應交給 X：看起來跟伺服器回的一樣
-  function answer(x, rec) {
+  function answer(x, rec, text = rec.text) {
     const heads = {};
     for (const l of String(rec.headers).split("\r\n")) {
       const i = l.indexOf(":");
@@ -150,8 +157,8 @@
       status: 200,
       statusText: "OK",
       responseURL: new URL(x.__dx.u, location.origin).href,
-      responseText: rec.text,
-      response: x.responseType === "json" ? JSON.parse(rec.text) : rec.text,
+      responseText: text,
+      response: x.responseType === "json" ? JSON.parse(text) : text,
       getAllResponseHeaders: () => rec.headers,
       getResponseHeader: (k) => heads[String(k).toLowerCase()] ?? null,
     };
@@ -172,7 +179,7 @@
     document.documentElement.dataset.doomntFeed = ""; // x/content.js：倒數由這裡開始算
     x.addEventListener("load", () => {
       if (x.status !== 200 || x.__dxServed) return;
-      const text = x.responseType === "" || x.responseType === "text" ? x.responseText : "";
+      const text = x.__dxRaw || (x.responseType === "" || x.responseType === "text" ? x.responseText : "");
       if (!text) return;
       if (!q.cursor) {
         const f = remember(q.key, text, x.getAllResponseHeaders());
@@ -203,9 +210,162 @@
       if (!rec || rec.at < since) return go();
       x.__dxServed = true;
       remember(q.key, rec.text, rec.headers).at = rec.at;
-      answer(x, rec);
+      answer(x, rec, cut(rec.text, q.key, rec.headers));
     });
   }
+
+  // ---------- 首頁一次只給 X 10／30 則（使用者 2026-12-11 同意的新做法） ----------
+  // X 的清單完全交給 X 排，Doomn't 只改資料：伺服器給的一批切成幾段，段與段之間放一個 Doomn't 自己的 cursor（dx:…）。
+  // X 往下要下一批的請求先留著（hold），使用者按了「再看 N 則」（doomnt-more）才處理：dx: 的用剩下的貼文回覆、不送出去；真的 cursor 才送。
+  // 看不懂的回應原封不動給 X。
+  const bottoms = new Map(); // 往下的 cursor → { key, rest: 剩下的貼文, real: 真的 cursor 那一項, shell: 回應的外殼, headers }
+  const held = new Map(); // key → 留著的請求 { x, go }
+  const given = new Map(); // key → 給過 X 的貼文 ID（content.js 用畫面上的貼文問是哪一個分頁）
+  const newer = new Map(); // key → 伺服器上有幾則新貼文還沒給 X
+  let seq = 0;
+  const perPage = () => (+localStorage.getItem("doomntXPageSize") === 30 ? 30 : 10);
+  const isCursor = (e) => /^cursor-/.test(e.entryId);
+  const postsIn = (e) =>
+    /^promoted/.test(e.entryId) ? 0 : /^tweet-/.test(e.entryId) ? 1 : Array.isArray(e.content && e.content.items) ? e.content.items.filter((i) => /-tweet-\d+$/.test(i.entryId)).length : 0;
+  function note(key, list) {
+    const ids = given.get(key) || new Set();
+    given.set(key, ids);
+    for (const m of JSON.stringify(list).matchAll(/"rest_id":"(\d+)"/g)) ids.add(m[1]);
+  }
+  // 一段：貼文 n 則，剩下的記在 dx: cursor
+  function piece(key, list, real, shell, headers) {
+    const n = perPage();
+    let count = 0;
+    let i = 0;
+    while (i < list.length && count < n) count += postsIn(list[i++]);
+    let rest = list.slice(i);
+    if (!rest.some(postsIn)) {
+      i = list.length;
+      rest = [];
+    }
+    const take = list.slice(0, i);
+    note(key, take);
+    let end = real;
+    if (rest.length) {
+      const last = take[take.length - 1];
+      const value = "dx:" + Date.now() + ":" + ++seq;
+      const sort = String(BigInt(last.sortIndex) - 1n);
+      end = JSON.parse(JSON.stringify(real));
+      Object.assign(end, { entryId: "cursor-bottom-" + sort, sortIndex: sort });
+      end.content.value = value;
+      bottoms.set(value, { key, rest, real, shell, headers });
+    } else if (real) bottoms.set(real.content.value, { key });
+    return end ? [...take, end] : take;
+  }
+  function cut(text, key, headers) {
+    try {
+      const json = JSON.parse(text);
+      const t = timelineOf(json);
+      if (!t) return text;
+      const real = t.entries.find((e) => /^cursor-bottom/.test(e.entryId));
+      if (!real) return text;
+      const list = t.entries.filter((e) => !isCursor(e));
+      const marks = t.entries.filter((e) => isCursor(e) && e !== real);
+      // 併過新貼文的那一份（mergeNews）：往上的 cursor 還留在舊的位置，會跑到這一段的下面，X 就不再往下載入
+      const high = list.reduce((m, e) => (BigInt(e.sortIndex) > m ? BigInt(e.sortIndex) : m), 0n);
+      for (const m of marks) if (/^cursor-top/.test(m.entryId) && BigInt(m.sortIndex) <= high) m.sortIndex = String(high + 1n);
+      t.set([]);
+      const shell = JSON.stringify(json);
+      t.set([...marks, ...piece(key, list, real, shell, headers)]);
+      return JSON.stringify(json);
+    } catch {
+      return text;
+    }
+  }
+  // 新貼文：還沒按（或倒數中）就不給 X，X 才不會在清單上面插東西；只記有幾則
+  function withhold(text, q) {
+    try {
+      const json = JSON.parse(text);
+      const t = timelineOf(json);
+      if (!t) return text;
+      newer.set(q.key, Math.max(newer.get(q.key) || 0, t.entries.reduce((n, e) => n + postsIn(e), 0)));
+      if (t.top) t.top.content.value = q.cursor; // 下次還是從同一個地方問
+      t.set(t.entries.filter(isCursor));
+      return JSON.stringify(json);
+    } catch {
+      return text;
+    }
+  }
+  function rewrite(x) {
+    const q = x.__dx && x.__dx.q;
+    if (x.readyState !== 4 || x.status !== 200 || x.__dxServed || x.__dxRaw || !q) return;
+    let raw;
+    try {
+      raw = x.responseText;
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    x.__dxRaw = raw;
+    const f = feeds.get(q.key);
+    let text = raw;
+    if (!q.cursor || bottoms.has(q.cursor)) {
+      if (!q.cursor) newer.delete(q.key);
+      text = cut(raw, q.key, x.getAllResponseHeaders());
+    } else if (f && f.top.has(q.cursor)) {
+      if (Date.now() >= mergeUntil) text = withhold(raw, q);
+      else {
+        newer.delete(q.key);
+        note(q.key, raw);
+      }
+    }
+    if (text === raw) return;
+    for (const k of ["responseText", "response"]) Object.defineProperty(x, k, { configurable: true, value: text });
+  }
+  function hold(x, q, args) {
+    const b = bottoms.get(q.cursor);
+    held.set(b.key, {
+      x,
+      go() {
+        if (!b.rest) return origSend.apply(x, args);
+        const json = JSON.parse(b.shell);
+        const t = timelineOf(json);
+        t.set(piece(b.key, b.rest, b.real, b.shell, b.headers));
+        const find = (o, n) => {
+          if (!o || typeof o !== "object" || n > 5) return null;
+          if (Array.isArray(o.instructions)) return o;
+          for (const k in o) {
+            const r = find(o[k], n + 1);
+            if (r) return r;
+          }
+          return null;
+        };
+        const line = find(json.data, 0);
+        line.instructions = line.instructions.filter((i) => i.type === "TimelineAddEntries"); // 不要清掉上面的
+        x.__dxServed = true;
+        answer(x, b, JSON.stringify(json));
+      },
+    });
+  }
+  // x/content.js 問（同步）：畫面上這些貼文是哪個分頁的、還有沒有下一段、幾則新貼文
+  function keyOf(ids) {
+    let best = null;
+    let most = 0;
+    for (const [key, set] of given) {
+      const n = ids.filter((id) => set.has(id)).length;
+      if (n > most) [best, most] = [key, n];
+    }
+    return best;
+  }
+  const idList = (e) => String(e.detail || "").split(",").filter(Boolean);
+  document.addEventListener("doomnt-ask", (e) => {
+    const key = keyOf(idList(e));
+    const h = key && held.get(key);
+    if (h && h.x.__dxAborted) held.delete(key);
+    document.documentElement.dataset.doomntMore = key ? (held.has(key) ? 1 : 0) + "|" + (newer.get(key) || 0) : "";
+  });
+  document.addEventListener("doomnt-more", (e) => {
+    const key = keyOf(idList(e));
+    const h = key && held.get(key);
+    if (!h) return;
+    held.delete(key);
+    h.go();
+  });
 
   // Grok 翻譯（X 的「翻譯貼文」按鈕用的同一個 API）：2026-12-09 使用者同意試不帶 x-client-transaction-id 的請求。
   // 登入標頭用 X 自己最近一個請求的（authHeaders），回傳 { dx: "translated" }

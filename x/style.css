@@ -181,6 +181,61 @@ html.xc-classic #xc-pager button {
   color: rgb(113, 118, 123);
   font-size: 14px;
 }
+/* 首頁的右欄：按上一頁回來時 X 會把右欄墊高到捲動的位置，比貼文還長，底下會多一大段空白。不讓右欄撐高頁面（2026-12-11） */
+html.xc-home [data-testid="sidebarColumn"] {
+  position: relative;
+}
+html.xc-home [data-testid="sidebarColumn"] > div {
+  position: absolute !important;
+  inset: 0;
+  overflow: clip;
+}
+/* 「新貼文」那一列：清單上面固定留 48px，那一列疊在上面、自己不佔高度。晚一步放進去，X 記的捲動位置也不會差 48px */
+html.xc-home [data-testid="primaryColumn"] section {
+  padding-top: 48px;
+}
+#xc-new {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -48px;
+}
+/* X 給清單留的高度是估的，常比貼文多：按鈕下面多出來的裁掉 */
+html.xc-home [data-testid="primaryColumn"] {
+  overflow: clip;
+}
+/* 首頁底下的「再看 N 則」 */
+#xc-more {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 24px 16px 60px;
+}
+#xc-more[hidden] {
+  display: none;
+}
+#xc-more button {
+  min-width: 180px;
+  padding: 10px 24px;
+  border: 1px solid rgba(113, 118, 123, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xc-fg, #fff);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#xc-more button:hover {
+  background: rgba(113, 118, 123, 0.15);
+}
+#xc-more button[data-xc-wait] {
+  color: #ff4f1a;
+  border-color: #ff4f1a;
+}
+html.xc-held [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] [role="progressbar"] {
+  visibility: hidden !important;
+}
 #xc-pager[hidden] {
   display: none;
 }

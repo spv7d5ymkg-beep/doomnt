@@ -1,5 +1,6 @@
 // X（x.com）：用 X 自己的清單，加上分頁、不顯示圖片和影片（3.0.0 起；使用者 2026-12-10 決定，2.57～2.83 是 Doomn't 自己畫清單）。
-// 1. 分頁：X 的清單照樣由 X 畫，Doomn't 一次只露出 10 或 30 則，底下是分頁按鈕（下一頁要等 5 秒）。見 syncPages。
+// 1. 首頁：清單完全由 X 排，x/hook.js 一次只給 X 10 或 30 則，底下是「再看 N 則」（等 5 秒）。見 homeFeed。
+//    其他頁面：分頁。X 的清單照樣由 X 畫，Doomn't 一次只露出 10 或 30 則，底下是分頁按鈕（下一頁要等 5 秒）。見 syncPages。
 // 2. 清單和回覆裡的圖片、影片、連結大圖不顯示，換成時間後面的小標籤（img vid link）；點進貼文是模糊的，點圖片再等 5 秒才看得到。
 // 3. 「追蹤中」：上次看到的地方畫一條線，線下的舊貼文變淡。
 // 4. 翻譯：簡體在本機轉成繁體，其他看不懂的語言用 Grok 翻譯。
@@ -117,7 +118,7 @@
     const want = { [KEY_FOLLOWING]: null, xFollowing: null, xPageSize: PAGE_SIZE, xNoAlgo: true, xHideDrawers: true, xTrCache: null, xKnownLangs: null, xTrPause: 0 };
     chrome.storage.local.get(want, (r) => {
       if (chrome.runtime.lastError) return;
-      pageSize = normPageSize(r.xPageSize);
+      setPageSize(r.xPageSize);
       setNoAlgo(r.xNoAlgo !== false);
       setClass(root, "xc-hide-drawers", r.xHideDrawers !== false);
       loadTr(r.xTrCache);
@@ -136,7 +137,7 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes.xPageSize) {
-        pageSize = normPageSize(changes.xPageSize.newValue);
+        setPageSize(changes.xPageSize.newValue);
         update();
       }
       if (changes.xNoAlgo) {
@@ -536,6 +537,12 @@
     const n = Math.round(+v) || PAGE_SIZE;
     return n > 20 ? PAGE_SIZES[1] : PAGE_SIZES[0];
   }
+  function setPageSize(v) {
+    pageSize = normPageSize(v);
+    try {
+      localStorage.setItem("doomntXPageSize", String(pageSize)); // x/hook.js 用
+    } catch {}
+  }
   const views = new Map();
   let shown = null; // 目前的地方
   let popAt = 0; // 最近一次按上一頁／下一頁的時間
@@ -651,6 +658,7 @@
     if (!info || !list) {
       // 發文、看圖視窗開著時 viewInfo 看的是底下那一頁，不會走到這裡
       if (!info) shown = null;
+      if (!info || info.home) dropMore();
       clearPages();
       return null;
     }
@@ -676,6 +684,8 @@
         v.y = restoreTo && ptab && info.key === "profile|" + ptab.path ? ptab.y : 0;
       }
     }
+    if (v.home) return homeFeed(v, list, sec);
+    dropMore();
     if (paged && paged !== list) clearPages();
     if (paged !== list) {
       listAt = Date.now();
@@ -729,6 +739,79 @@
     }
     return v;
   }
+  // ---------- 首頁：X 自己排清單，底下一個「再看 N 則」（使用者 2026-12-11 同意的新做法） ----------
+  // x/hook.js 一次只給 X 10／30 則，這裡不裁、不藏、不捲清單，只放上面的新貼文那一列和底下的按鈕
+  let more = null;
+  function dropMore() {
+    if (more && more.isConnected) more.remove();
+    setClass(root, "xc-held", false);
+  }
+  let feedList = null; // 首頁目前的清單
+  function homeFeed(v, list, sec) {
+    if (feedList !== list) {
+      feedList = list;
+      listAt = Date.now();
+      dropMore();
+      if (more) more.style.marginTop = ""; // 上一份清單的位置：留著的話頁面會變短，X 捲不回原本的位置
+    }
+    if (paged) clearPages();
+    v.back = undefined;
+    v.was = null;
+    v.page = 0;
+    v.seen = scanCells(v, list);
+    if (!v.seen.length) return v;
+    // 分頁第一次載入：X 先用估的高度排，約 0.1 秒後才排好，排好前先不顯示（最多 0.5 秒）。看過的分頁、按上一頁都不用
+    if (!v.drawn) {
+      const loose = Date.now() - listAt < 500 && !settled(list, 0, v.bottom);
+      list.toggleAttribute("data-xc-loose", loose);
+      if (loose) requestAnimationFrame(() => !dead && syncPages());
+      else if (Date.now() - listAt > 200) v.drawn = true;
+    }
+    const ids = v.seen.map((s) => s.id).join();
+    if (v.ids !== ids || Date.now() - (v.askAt || 0) > 400) {
+      v.ids = ids;
+      v.askAt = Date.now();
+      document.dispatchEvent(new CustomEvent("doomnt-ask", { detail: ids }));
+      const [held, news] = (root.dataset.doomntMore || "0|0").split("|").map(Number);
+      v.held = held === 1;
+      v.newer = news;
+    }
+    drawMore(v, sec, list);
+    drawNew(v, sec);
+    return v;
+  }
+  function drawMore(v, sec, list) {
+    if (!more) {
+      more = el("nav");
+      more.id = "xc-more";
+      const b = el("button");
+      b.type = "button";
+      b.addEventListener("click", () => shown && shown.held && askNext());
+      more.appendChild(b);
+    }
+    if (sec.nextElementSibling !== more) sec.after(more);
+    if (more.hidden === v.held) more.hidden = !v.held;
+    setClass(root, "xc-held", v.held);
+    // X 的清單最下面留給轉圈的那一格：按鈕放在那裡
+    const last = cellsInOrder(list).pop();
+    if (v.held && last && !last.querySelector("article") && last.querySelector('[role="progressbar"]')) {
+      const up = Math.min(0, Math.round(last.getBoundingClientRect().top - sec.getBoundingClientRect().bottom)) + "px"; // X 給清單留的高度可能比貼文多
+      if (more.style.marginTop !== up) more.style.marginTop = up;
+    }
+    const left = nextWait ? Math.max(1, Math.ceil((nextWait.until - Date.now()) / 1000)) : 0;
+    const b = more.firstChild;
+    const text = t(left ? "moreWait" : "more", { n: pageSize, s: left });
+    if (b.textContent !== text) b.textContent = text;
+    b.title = left ? t("nextCancel") : "";
+    b.toggleAttribute("data-xc-wait", !!left);
+  }
+  function loadMore() {
+    if (!shown || !shown.seen) return;
+    shown.held = false;
+    shown.askAt = 0;
+    document.dispatchEvent(new CustomEvent("doomnt-more", { detail: shown.seen.map((s) => s.id).join() }));
+    syncPages();
+  }
   // X 的 j／k 會選到這一頁以外（被裁掉、看不到）的貼文，這時按 l 會按到看不見的那一則，而且 X 記著它自己選的，把焦點拉回來也沒用
   // （2026-12-10 量到）。所以：到了這一頁的最後一則／第一則就擋下 j／k；還是選到頁外的話（例如換頁後），
   // strayed 期間擋下對貼文動作的鍵，直到 j／k 回到這一頁
@@ -781,6 +864,10 @@
   let bigBy = 0; // X 最近一次要捲很遠的時間
   document.addEventListener("doomnt-scrollby", (e) => {
     if (dead) return;
+    if (shown && shown.home) {
+      root.dataset.doomntOwed = "0"; // X 捲的同時貼文也跟著移，畫面上不動：不要擋
+      return;
+    }
     if (Math.abs(e.detail) > 500) bigBy = Date.now();
     syncPages();
     const fresh = shown && shown.home && !shown.page && !restoreTo && window.scrollY < 2 && userScrolled < listAt && Date.now() - listAt < 1500;
@@ -830,7 +917,8 @@
       if (Date.now() >= w.until) {
         clearNextWait();
         doomntStat("next");
-        goPage(1);
+        if (w.v.home) loadMore();
+        else goPage(1);
       } else syncPages();
     }, 200);
     syncPages();
@@ -907,6 +995,14 @@
     }
     return null;
   }
+  // 載入新貼文（新的首頁）：按一下 X 的 Home，等於 X 自己的重新整理
+  let letNews = false;
+  function showNews() {
+    refreshed();
+    letNews = true;
+    document.querySelector('header[role="banner"] a[href="/home"]')?.click();
+    letNews = false;
+  }
   let newBar = null;
   function drawNew(v, sec) {
     // x/hook.js 看到 X 載入首頁時會記下倒數從什麼時候開始（重新整理不會重來）；沒看到才從現在算
@@ -925,7 +1021,7 @@
       for (const k of ["b", "b", "b", "i"]) icon.appendChild(el(k));
       newBar.append(icon, el("span"));
       newBar.addEventListener("click", () => {
-        if (newBar.getAttribute("aria-disabled") !== "true") newPostButton()?.click();
+        if (newBar.getAttribute("aria-disabled") !== "true") showNews();
         else if (coolLeft()) doomntStat("cool");
       });
       setInterval(() => {
@@ -933,10 +1029,7 @@
       }, 500);
     }
     if (sec && sec.previousElementSibling !== newBar) sec.before(newBar);
-    const b = newPostButton();
-    // 捲到下面時 X 會把那一列拿掉，不代表沒有了：捲到上面才更新
-    if (b) v.news = b.textContent.trim();
-    else if (window.scrollY < 300) v.news = "";
+    v.news = v.newer ? t("xNewShow", { n: v.newer }) : "";
     const left = Math.ceil(coolLeft() / 1000);
     const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
     const count = (v.news || "").match(/\d+/);
@@ -952,7 +1045,7 @@
   document.addEventListener(
     "click",
     (e) => {
-      if (dead || !shown || !e.target.closest) return;
+      if (dead || !shown || !e.target.closest || letNews) return;
       const row = newPostButton();
       const btn = row && row.contains(e.target) ? row : e.target.closest('button:has([data-testid="pillLabel"])');
       const again =
@@ -968,7 +1061,7 @@
       e.preventDefault();
       e.stopImmediatePropagation();
       doomntStat("cool");
-      if (again) goPage(-shown.page); // 回到第 1 頁最上面，只是不載入新的
+      if (again) window.scrollTo({ top: 0, behavior: "instant" }); // 回到第 1 頁最上面，只是不載入新的
     },
     true,
   );
@@ -1393,6 +1486,8 @@
       const arts = e.target.matches(post) ? [e.target] : [...e.target.querySelectorAll(post)];
       widenColumn();
       hideMediaIn(new Set(arts));
+      // 首頁：上面那一列要在 X 還原捲動位置之前就在，不然按上一頁會差一列的高度（48px）
+      if (isHome() && (!feedList || !feedList.isConnected)) syncPages();
       convertNative(e.target);
       translateNative(arts);
     } catch (err) {
@@ -1641,6 +1736,7 @@
   const widthChecked = new WeakSet();
   // X 一放進東西就要叫（doomnt-cell、MutationObserver）：晚了會先看到 600px 寬的窄版，X 也會照窄的量高度，變寬後貼文再跳一次（2026-12-11 量到）
   function widenColumn() {
+    setClass(root, "xc-home", isHome()); // 首頁清單上面的留白（style.css）要在 X 量位置之前就有
     setClass(root, "xc-wide", isWide());
     if (!root.classList.contains("xc-wide")) return;
     const col = column();
