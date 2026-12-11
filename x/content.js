@@ -1397,7 +1397,7 @@
     scanArticle(art, (box) => {
       const PHOTO = '[data-testid="tweetPhoto"]';
       const photos = box.querySelectorAll(PHOTO);
-      if (photos.length < 2) units.add(box);
+      if (photos.length < 2) units.add(fitUnit(box));
       // 好幾張圖：每張圖那一格（只有一張圖的範圍裡最大的，ALT 標記也在裡面）
       else
         for (let u of photos) {
@@ -1408,6 +1408,15 @@
     for (const u of units) holdUnit(u);
     // 剛放進來時還是一整塊，裡面有好幾張圖之後改成一張一張
     for (const u of art.querySelectorAll("[data-xc-hold]")) if (!units.has(u)) clearHold(u);
+  }
+  // 只有一張圖或一支影片時，模糊只蓋住它本身：直的圖比那一排窄，整排都模糊太大（使用者 2026-12-12 要的）
+  function fitUnit(box) {
+    let e = box.querySelector('[data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"]');
+    if (!e || e === box) return box;
+    const w = e.getBoundingClientRect().width;
+    if (!w || w > box.getBoundingClientRect().width - 4) return box;
+    while (e.parentElement !== box && Math.abs(e.parentElement.getBoundingClientRect().width - w) < 2) e = e.parentElement;
+    return e;
   }
   // 橘線開始劃；X 重畫過的圖，線從同樣的進度開始
   function runHold(u, run) {
