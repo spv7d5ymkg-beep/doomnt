@@ -410,7 +410,7 @@ yt-lockup-view-model .ytLockupAttachmentsViewModelAttachment {
   margin-top: 8px !important;
 }
 .ytContentMetadataViewModelMetadataRow > lockup-attachments-view-model {
-  margin-left: 12px;
+  margin: -2px 0 -2px 12px; /* 按鈕比文字高 4px，這一列才不會比別列高 */
 }
 .ytContentMetadataViewModelMetadataRow > lockup-attachments-view-model .ytLockupAttachmentsViewModelAttachment {
   margin-top: 0 !important;

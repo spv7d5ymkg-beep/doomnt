@@ -106,3 +106,8 @@ Instagram 改版後可能失效；發現不一樣就更新這份文件。
 - 壞掉的：從個人頁開貼文時左右的「上一篇／下一篇」箭頭。箭頭的 svg 裡多了 `<title>Next</title>`／`<title>Go back</title>`，按鈕的 textContent 不是空的，
   hidePostNav 用「沒有文字」認箭頭就認不出來。改用 innerText（看得到的按鈕的 innerText 不含 svg 的 <title>，在「More options」按鈕上確認過）。
   這個視窗 1025px 寬，Instagram 自己不顯示這兩個箭頭（外層 display: none），resize_window 調不了大小，所以寬視窗的實際效果沒量到。
+
+## Following 的格子重排（3.9.2，2026-12-11）
+
+- 快取的格子先顯示，動態載入後新貼文插到最前面，整頁往後挪兩次（約 3 秒、5 秒後）。
+  現在：等動態接上快取才顯示（最多 4 秒）；顯示後這一頁不再插新貼文（pageItems、frozen），離開再回來或換頁才更新。

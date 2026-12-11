@@ -438,7 +438,10 @@
         name.prepend(avatar);
       }
     }
-    // 首播的「通知我」等動作按鈕：原本另起一列、拉滿整列寬，搬到文字列最後（「即將直播」旁邊）
+  }
+  // 首播的「通知我」等動作按鈕：原本另起一列、拉滿整列寬，搬到文字列最後（「即將直播」旁邊）。
+  // 在 MutationObserver 裡馬上搬：晚了下面整排會往上跳 28px（2026-12-11 量到）
+  function moveActions() {
     for (const actions of document.querySelectorAll("yt-lockup-view-model lockup-attachments-view-model")) {
       // 搜尋結果的章節／摘要框也有按鈕（展開），但它是 style.css 要藏的，不是動作按鈕
       if (!actions.querySelector("button") || actions.querySelector("yt-expandable-metadata-view-model")) continue;
@@ -533,7 +536,10 @@
   setInterval(check, 250);
   window.addEventListener("popstate", check);
   window.addEventListener("yt-navigate-finish", check);
-  new MutationObserver(schedule).observe(document.documentElement, {
+  new MutationObserver(() => {
+    moveActions();
+    schedule();
+  }).observe(document.documentElement, {
     childList: true,
     subtree: true,
   });

@@ -608,6 +608,7 @@
     document.body.appendChild(grid);
     gridShownAt = Date.now();
     gridReady = false;
+    frozen = null;
     gridDecoding = false;
     setClass(document.documentElement, "igc-grid-ready", false);
     grid.focus({ preventScroll: true });
@@ -771,12 +772,33 @@
     while (box.children.length > want.length) box.lastElementChild.remove();
   }
 
+  // 格子已經顯示出來、這一頁也滿了：之後才載入的新貼文不插進來，不然看到一半整頁會往後挪（2026-12-11 量到，快取的先出現、
+  // 3 秒和 5 秒後各挪一次）。換頁、離開再回來時才照最新的排
+  let frozen = null; // { tag, ids }
+  function pageItems(start) {
+    const items = posts.slice(start, start + PAGE_SIZE);
+    if (!gridReady) return items;
+    const tag = gridTag();
+    if (!frozen || frozen.tag !== tag) {
+      frozen = items.length === PAGE_SIZE ? { tag, ids: items.map((p) => p.id) } : null;
+      return items;
+    }
+    const keep = frozen.ids.map((id) => postById.get(id)).filter(Boolean);
+    if (keep.length < PAGE_SIZE) {
+      // 有的後來認出是廣告拿掉了：後面的遞補
+      const last = posts.indexOf(keep[keep.length - 1]);
+      for (const p of posts.slice(last + 1)) if (keep.length < PAGE_SIZE && !keep.includes(p)) keep.push(p);
+      frozen.ids = keep.map((p) => p.id);
+    }
+    return keep;
+  }
+
   function renderGrid() {
     const grid = document.getElementById("igc-grid");
     if (!grid) return;
     placeGrid(grid);
     const start = feedPage * PAGE_SIZE;
-    const items = posts.slice(start, start + PAGE_SIZE);
+    const items = pageItems(start);
     const ended = feedEnded();
     const loadingPage = items.length < PAGE_SIZE && !ended;
     const midnight = new Date().setHours(0, 0, 0, 0);
@@ -804,11 +826,13 @@
 
   // 格狀版面第一頁載滿、圖片都載入好之前不顯示（只看到載入動畫），好了才一次出現；最多等 GRID_WAIT_MAX
   const GRID_WAIT_MAX = 8000;
+  const FRESH_WAIT_MAX = 4000;
   let gridShownAt = 0;
   let gridReady = false;
   let gridDecoding = false;
   function markGridReady() {
     gridReady = true;
+    renderGrid();
     setClass(document.documentElement, "igc-grid-ready", true);
     updateLoader();
   }
@@ -818,6 +842,8 @@
     if (!box) return;
     if (document.hidden) gridShownAt = Date.now(); // 在背景的時間不算
     if (Date.now() - gridShownAt > GRID_WAIT_MAX) return markGridReady();
+    // 快取裡的先排好了，但動態還沒載入：等新貼文排進來再顯示（最多 FRESH_WAIT_MAX）
+    if (posts.some((p) => p.cached) && !caughtUp && !feedEnded() && Date.now() - gridShownAt < FRESH_WAIT_MAX) return;
     if (gridDecoding) return;
     const tiles = [...box.querySelectorAll(".igc-tile")];
     if (tiles.length < PAGE_SIZE && !feedEnded()) return;
@@ -847,7 +873,7 @@
     updateGridReady();
     if (busy) return;
     // 本頁有還沒有圖片的格子：先補圖片
-    const items = posts.slice(feedPage * PAGE_SIZE, (feedPage + 1) * PAGE_SIZE);
+    const items = pageItems(feedPage * PAGE_SIZE);
     if (items.some((p) => !p.img && (p.imgTries || 0) < 3)) {
       fillMissingImages(items);
       return;
