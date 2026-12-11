@@ -1,13 +1,11 @@
 // 開關和語言都存在 chrome.storage.local，content script 會即時跟著改
 
 // Instagram：首頁右側的推薦帳號、右下角的訊息按鈕（預設都藏起來）
-// 灰階模式：每個網站各一個開關（預設關閉，見 common/gray.js）
+// 灰階模式：一個開關管全部網站（預設關閉，見 common/gray.js）
 for (const [id, key, def] of [
   ["igSuggest", "igSuggestHidden", true],
   ["igDm", "igDmHidden", true],
-  ["grayYoutube", "grayYoutube", false],
-  ["grayInstagram", "grayInstagram", false],
-  ["grayX", "grayX", false],
+  ["grayAll", "grayAll", false],
   ["xClassic", "xClassic", false],
   ["xNoAlgo", "xNoAlgo", true],
   ["xHideDrawers", "xHideDrawers", true],
@@ -177,7 +175,7 @@ document.getElementById("export").addEventListener("click", () => {
     const days = {};
     for (const k of Object.keys(all).sort()) if (k.startsWith("stats:")) days[k.slice(6)] = all[k];
     const settings = {};
-    for (const k of ["igSuggestHidden", "igDmHidden", "grayYoutube", "grayInstagram", "grayX", "xClassic", "xNoAlgo", "xHideDrawers", "xPageSize", "xKnownLangs"]) if (k in all) settings[k] = all[k];
+    for (const k of ["igSuggestHidden", "igDmHidden", "grayAll", "xClassic", "xNoAlgo", "xHideDrawers", "xPageSize", "xKnownLangs"]) if (k in all) settings[k] = all[k];
     const out = { version: chrome.runtime.getManifest().version, exported: new Date().toISOString(), settings, health: all.health || {}, current: all.statsCur || {}, days };
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));

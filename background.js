@@ -18,3 +18,12 @@ chrome.runtime.onInstalled.addListener(() => {
     chrome.storage.local.remove(["fourchan", "grayFourchan", "baseline"]);
   });
 });
+
+// 3.9.5：灰階模式從每個網站一個開關改成一個（grayAll）。原本任何一個網站開著就算開
+chrome.runtime.onInstalled.addListener(() => {
+  const old = ["grayYoutube", "grayInstagram", "grayX"];
+  chrome.storage.local.get(["grayAll", ...old], (r) => {
+    if (r.grayAll === undefined && old.some((k) => r[k])) chrome.storage.local.set({ grayAll: true });
+    chrome.storage.local.remove(old);
+  });
+});

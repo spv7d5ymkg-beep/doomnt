@@ -1,17 +1,11 @@
-// 灰階模式：工具列小視窗裡每個網站各有一個開關（grayYoutube／grayInstagram／grayX，預設關閉）。
+// 灰階模式：工具列小視窗裡一個開關管全部網站（grayAll，預設關閉；3.9.5 以前每個網站各一個，background.js 會轉過來）。
 // 開啟時在 <html> 加上 doomnt-gray，實際的濾鏡在 common/gray.css（只有內容變黑白，介面和頭像不變）。
 // chrome.storage 是非同步的，等它回來頁面可能已經先用彩色畫了一格；
 // 所以把上次的狀態另外記在這個網站自己的 localStorage，一開始先照它套用，讀到真正的設定後再修正。
 (function () {
   const host = location.hostname;
-  const key = /(^|\.)youtube\.com$/.test(host)
-    ? "grayYoutube"
-    : /(^|\.)instagram\.com$/.test(host)
-      ? "grayInstagram"
-        : /(^|\.)(x|twitter)\.com$/.test(host)
-          ? "grayX"
-          : null;
-  if (!key) return;
+  if (!/(^|\.)(youtube|instagram|x|twitter)\.com$/.test(host)) return;
+  const key = "grayAll";
   const LOCAL_KEY = "doomntGray";
   function apply(on) {
     on = !!on;
@@ -27,7 +21,7 @@
   } catch {}
   // Instagram：大部分內容圖由 gray.css 照網址判斷（等 load 才標的話會先彩色一下，使用者 2026-12-11 回報）。
   // 剩下的（網址看不出來的）沒有穩定的標記可以分，用圖片原始大小分：頭像、精選動態封面最大 320px，內容都更大（2026-12-10）
-  if (key === "grayInstagram")
+  if (/(^|\.)instagram\.com$/.test(host))
     document.addEventListener(
       "load",
       (e) => {

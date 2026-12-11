@@ -210,6 +210,9 @@ select:focus-visible {
 }
 
 /* 設定：每個網站一區，預設收合，點網站名稱展開 */
+.gray-row {
+  margin-bottom: 8px;
+}
 .sites {
   background: var(--card);
   border: 1px solid var(--line);

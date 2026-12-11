@@ -78,7 +78,7 @@ var doomntStat = () => {};
 
   try {
     const today = dayKey();
-    const key = "gray" + { youtube: "Youtube", instagram: "Instagram", x: "X" }[site];
+    const key = "grayAll";
     const readSettings = () =>
       chrome.storage.local.get([key, ...(site === "x" ? ["xPageSize", "xNoAlgo", "xClassic"] : [])], (r) => {
         if (!chrome.runtime.lastError) settings = r;
