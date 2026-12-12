@@ -36,7 +36,19 @@
       const q = homeQuery(d, body);
       if (q) {
         d.q = q;
-        if (bottoms.has(q.cursor)) return hold(this, q, arguments);
+        // 列表頁（/i/lists/…）也是 ListLatestTweetsTimeline，但不是首頁：照 X 原本的，只有 Doomn't 自己的 dx: cursor 要當場回覆
+        // （3.10.0～3.10.3 也把它擋住，列表頁卡在第 1 頁，2026-12-12 量到）
+        const own = /^dx:/.test(q.cursor);
+        if (bottoms.has(q.cursor) && (q.home || own)) {
+          hold(this, q, arguments);
+          if (!q.home) {
+            const key = bottoms.get(q.cursor).key;
+            const h = held.get(key);
+            held.delete(key);
+            h.go();
+          }
+          return;
+        }
       }
       if (q && q.home) return sendHome(this, q, arguments);
     }
@@ -298,7 +310,7 @@
   }
   function rewrite(x) {
     const q = x.__dx && x.__dx.q;
-    if (x.readyState !== 4 || x.status !== 200 || x.__dxServed || x.__dxRaw || !q) return;
+    if (x.readyState !== 4 || x.status !== 200 || x.__dxServed || x.__dxRaw || !q || !q.home) return;
     let raw;
     try {
       raw = x.responseText;
