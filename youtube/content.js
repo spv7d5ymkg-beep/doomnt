@@ -386,6 +386,9 @@
       }
       const badge = item.querySelector("yt-thumbnail-badge-view-model, ytd-thumbnail-overlay-time-status-renderer");
       let text = badge ? badge.textContent.trim().split("\n")[0].trim() : "";
+      // 標籤裡可能寫了兩次（看得到的和給螢幕閱讀器的連在一起，「10:5010:50」，2026-12-12 量到）：只取第一個時間
+      const time = text.match(/^\d{1,2}(?::\d{2}){1,2}/);
+      if (time) text = time[0];
       // 滑鼠停在影片上時 YouTube 會開始預覽，縮圖上的長度暫時被換掉或拿掉，
       // 所以記住這支影片上一次讀到的長度（換成別支影片時才更新），預覽期間照樣顯示
       const key = item.querySelector("a[href]")?.getAttribute("href") || "";
