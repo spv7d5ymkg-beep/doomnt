@@ -9,7 +9,8 @@
   if (window.__doomntXHook) return;
   window.__doomntXHook = true;
 
-  const HOME_OP = /\/graphql\/[^/]+\/(HomeTimeline|HomeLatestTimeline|ListLatestTweetsTimeline|ListRankedTweetsTimeline)(?:\?|$)/;
+  // 貼文清單：首頁、列表、個人頁、搜尋、新聞故事和 Global Trending、書籤、喜歡的（2026-12-17 起都一次只給 X 10／30 則）
+  const HOME_OP = /\/graphql\/[^/]+\/(HomeTimeline|HomeLatestTimeline|ListLatestTweetsTimeline|ListRankedTweetsTimeline|User\w*Timeline|UserTweets\w*|UserMedia|UserHighlightsTweets|Likes|Bookmarks|SearchTimeline|GenericTimelineById)(?:\?|$)/;
   const P = XMLHttpRequest.prototype;
   const origOpen = P.open;
   const origSetHeader = P.setRequestHeader;
@@ -36,19 +37,7 @@
       const q = homeQuery(d, body);
       if (q) {
         d.q = q;
-        // 列表頁（/i/lists/…）也是 ListLatestTweetsTimeline，但不是首頁：照 X 原本的，只有 Doomn't 自己的 dx: cursor 要當場回覆
-        // （3.10.0～3.10.3 也把它擋住，列表頁卡在第 1 頁，2026-12-12 量到）
-        const own = /^dx:/.test(q.cursor);
-        if (bottoms.has(q.cursor) && (q.home || own)) {
-          hold(this, q, arguments);
-          if (!q.home) {
-            const key = bottoms.get(q.cursor).key;
-            const h = held.get(key);
-            held.delete(key);
-            h.go();
-          }
-          return;
-        }
+        if (bottoms.has(q.cursor)) return hold(this, q, arguments);
       }
       if (q && q.home) return sendHome(this, q, arguments);
     }
@@ -73,7 +62,8 @@
     try {
       const v = typeof body === "string" && body ? JSON.parse(body).variables : JSON.parse(new URL(d.u, location.origin).searchParams.get("variables"));
       const me = (document.cookie.match(/(?:^|; )twid=([^;]+)/) || [])[1] || "";
-      return { key: [me, m[1], v.tag || v.listId || ""].join("|"), cursor: v.cursor || "", home };
+      const what = v.tag || v.listId || v.userId || v.timelineId || (v.rawQuery !== undefined ? v.rawQuery + "|" + (v.product || "") : "");
+      return { key: [me, m[1], what].join("|"), cursor: v.cursor || "", home };
     } catch {
       return null;
     }
@@ -239,7 +229,7 @@
   const perPage = () => (+localStorage.getItem("doomntXPageSize") === 30 ? 30 : 10);
   const isCursor = (e) => /^cursor-/.test(e.entryId);
   const postsIn = (e) =>
-    /^promoted/.test(e.entryId) ? 0 : /^tweet-/.test(e.entryId) ? 1 : Array.isArray(e.content && e.content.items) ? e.content.items.filter((i) => /-tweet-\d+$/.test(i.entryId)).length : 0;
+    /^promoted/.test(e.entryId) || (e.content && e.content.displayType === "VerticalGrid") ? 0 : /^tweet-/.test(e.entryId) ? 1 : Array.isArray(e.content && e.content.items) ? e.content.items.filter((i) => /-tweet-\d+$/.test(i.entryId)).length : 0;
   function note(key, list) {
     const ids = given.get(key) || new Set();
     given.set(key, ids);
@@ -279,6 +269,7 @@
       if (!t) return text;
       const real = t.entries.find((e) => /^cursor-bottom/.test(e.entryId));
       if (!real) return text;
+      if (!t.entries.some(postsIn)) return text; // 沒有貼文（照片格狀、新聞列表等）：照 X 原本的
       const list = t.entries.filter((e) => !isCursor(e));
       const marks = t.entries.filter((e) => isCursor(e) && e !== real);
       // 併過新貼文的那一份（mergeNews）：往上的 cursor 還留在舊的位置，會跑到這一段的下面，X 就不再往下載入
@@ -310,7 +301,7 @@
   }
   function rewrite(x) {
     const q = x.__dx && x.__dx.q;
-    if (x.readyState !== 4 || x.status !== 200 || x.__dxServed || x.__dxRaw || !q || !q.home) return;
+    if (x.readyState !== 4 || x.status !== 200 || x.__dxServed || x.__dxRaw || !q) return;
     let raw;
     try {
       raw = x.responseText;
@@ -323,7 +314,7 @@
     let text = raw;
     if (!q.cursor || bottoms.has(q.cursor)) {
       if (!q.cursor) newer.delete(q.key);
-      text = cut(raw, q.key, x.getAllResponseHeaders(), !q.cursor && Date.now() < mergeUntil);
+      text = cut(raw, q.key, x.getAllResponseHeaders(), q.home && !q.cursor && Date.now() < mergeUntil);
     } else if (f && f.top.has(q.cursor)) {
       if (Date.now() >= mergeUntil) text = withhold(raw, q);
       else {

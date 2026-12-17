@@ -200,7 +200,7 @@ html.xc-home [data-testid="primaryColumn"] section {
   margin-bottom: -48px;
 }
 /* X 給清單留的高度是估的，常比貼文多：按鈕下面多出來的裁掉 */
-html.xc-home [data-testid="primaryColumn"] {
+html.xc-feed [data-testid="primaryColumn"] {
   overflow: clip;
 }
 /* 首頁底下的「再看 N 則」 */

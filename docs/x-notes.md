@@ -601,3 +601,10 @@
 - 列表頁：下一頁、第 2 頁進出貼文、上一頁不閃；按上一頁先空白約 0.7 秒（和個人頁一樣，等 X 排好）。
 - 沒測到：窄視窗（resize_window 沒作用）、純黑主題（要改 X 的顯示設定）。
 - 「再看」改回等 5 秒（3.10.7，2026-12-17，使用者要的）。
+
+## 所有貼文清單都改成「再看 N 則」（3.10.8，2026-12-17）
+- 使用者要個人頁、Explore（搜尋、新聞故事）也用首頁的做法。hook.js 的 HOME_OP 加上 User*Timeline、UserTweets*、UserMedia、
+  UserHighlightsTweets、Likes、Bookmarks、SearchTimeline、GenericTimelineById；key 加上 userId／timelineId／rawQuery+product。
+- 回應裡沒有貼文的（照片格狀 VerticalGrid、Explore 的趨勢列表）照 X 原本的。「顯示新貼文」的合併只在首頁。
+- 量到（每頁：位置 300、800 點進貼文再上一頁、再看、再上一頁）：個人頁、個人頁換分頁、搜尋熱門／最新、列表、書籤、新聞故事
+  都回到原位（差 ≤2px）、沒有空白格；再看都是 +8～10 則。

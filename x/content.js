@@ -1,6 +1,6 @@
 // X（x.com）：用 X 自己的清單，加上分頁、不顯示圖片和影片（3.0.0 起；使用者 2026-12-10 決定，2.57～2.83 是 Doomn't 自己畫清單）。
 // 1. 首頁：清單完全由 X 排，x/hook.js 一次只給 X 10 或 30 則，底下是「再看 N 則」（等 5 秒）。見 homeFeed。
-//    其他頁面：分頁。X 的清單照樣由 X 畫，Doomn't 一次只露出 10 或 30 則，底下是分頁按鈕（下一頁要等 5 秒）。見 syncPages。
+//    其他清單（個人頁、搜尋、列表、書籤、新聞故事）2026-12-17 起也一樣。syncPages 裡的舊分頁程式已經用不到。
 // 2. 清單和回覆裡的圖片、影片、連結大圖不顯示，換成時間後面的小標籤（img vid link）；點進貼文是模糊的，點圖片再等 5 秒才看得到。
 // 3. 「追蹤中」：上次看到的地方畫一條線，線下的舊貼文變淡。
 // 4. 翻譯：簡體在本機轉成繁體，其他看不懂的語言用 Grok 翻譯。
@@ -659,7 +659,7 @@
     if (!info || !list) {
       // 發文、看圖視窗開著時 viewInfo 看的是底下那一頁，不會走到這裡
       if (!info) shown = null;
-      if (!info || info.home) dropMore();
+      dropMore();
       clearPages();
       return null;
     }
@@ -685,7 +685,7 @@
         v.y = restoreTo && ptab && info.key === "profile|" + ptab.path ? ptab.y : 0;
       }
     }
-    if (v.home) return homeFeed(v, list, sec);
+    return homeFeed(v, list, sec); // 2026-12-17 起每個清單都是（底下的分頁程式不再用到）
     dropMore();
     if (paged && paged !== list) clearPages();
     if (paged !== list) {
@@ -746,6 +746,7 @@
   function dropMore() {
     if (more && more.isConnected) more.remove();
     setClass(root, "xc-held", false);
+    setClass(root, "xc-feed", false);
   }
   let feedList = null; // 首頁目前的清單
   function homeFeed(v, list, sec) {
@@ -756,6 +757,7 @@
       if (more) more.style.marginTop = ""; // 上一份清單的位置：留著的話頁面會變短，X 捲不回原本的位置
     }
     if (paged) clearPages();
+    setClass(root, "xc-feed", true);
     v.back = undefined;
     v.was = null;
     v.page = 0;
@@ -865,7 +867,7 @@
   let bigBy = 0; // X 最近一次要捲很遠的時間
   document.addEventListener("doomnt-scrollby", (e) => {
     if (dead) return;
-    if (shown && shown.home) {
+    if (shown) {
       root.dataset.doomntOwed = "0"; // X 捲的同時貼文也跟著移，畫面上不動：不要擋
       return;
     }
@@ -911,15 +913,14 @@
       return;
     }
     doomntStat("nextAsk");
-    const w = (nextWait = { v: shown, page: shown.page, until: Date.now() + (shown.home ? MORE_WAIT_S : NEXT_WAIT_S) * 1000 });
+    const w = (nextWait = { v: shown, page: shown.page, until: Date.now() + MORE_WAIT_S * 1000 });
     w.timer = setInterval(() => {
       if (nextWait !== w) return;
       if (shown !== w.v || w.v.page !== w.page) return clearNextWait();
       if (Date.now() >= w.until) {
         clearNextWait();
         doomntStat("next");
-        if (w.v.home) loadMore();
-        else goPage(1);
+        loadMore();
       } else syncPages();
     }, 200);
     syncPages();
@@ -1497,7 +1498,7 @@
       widenColumn();
       hideMediaIn(new Set(arts));
       // 首頁：上面那一列要在 X 還原捲動位置之前就在，不然按上一頁會差一列的高度（48px）
-      if (isHome() && (!feedList || !feedList.isConnected)) syncPages();
+      if (!feedList || !feedList.isConnected) syncPages();
       convertNative(e.target);
       translateNative(arts);
     } catch (err) {
