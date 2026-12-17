@@ -424,11 +424,16 @@
         }
       }
     }
-    // 頻道頭像：原本在標題左邊、跟縮圖一樣大，搬到頻道名稱前面當小頭像。
-    // 頭像藏著的時候 YouTube 不會載入圖片，所以要真的搬過去顯示，不能只用 CSS 借它的圖。
-    for (const lockup of document.querySelectorAll("yt-lockup-view-model")) {
-      const avatar = lockup.querySelector(".ytLockupMetadataViewModelAvatar");
-      if (!avatar || lockup.querySelector("yt-collection-thumbnail-view-model")) continue;
+    moveAvatars(document.querySelectorAll("yt-lockup-view-model .ytLockupMetadataViewModelAvatar"));
+  }
+  // 頻道頭像：原本在標題左邊、跟縮圖一樣大，搬到頻道名稱前面當小頭像。
+  // 頭像藏著的時候 YouTube 不會載入圖片，所以要真的搬過去顯示，不能只用 CSS 借它的圖。
+  // 在 MutationObserver 裡馬上搬還沒搬的：等 listify（最多每 150ms 一次）的話，站內換頁時影片先出現、
+  // 頭像晚 0.3～0.5 秒才補上，文字還會被往右推（使用者 2026-12-17 回報「頭像有時有、有時沒有」）
+  function moveAvatars(avatars) {
+    for (const avatar of avatars) {
+      const lockup = avatar.closest("yt-lockup-view-model");
+      if (!lockup || lockup.querySelector("yt-collection-thumbnail-view-model")) continue;
       // 只看第一列：搜尋結果的頻道名稱自帶頭像（yt-avatar-stack-view-model），
       // 第一個文字欄位是後面那列影片說明，不能把頭像搬過去
       const name = lockup
@@ -541,6 +546,7 @@
   window.addEventListener("yt-navigate-finish", check);
   new MutationObserver(() => {
     moveActions();
+    moveAvatars(document.querySelectorAll("yt-lockup-view-model .ytLockupMetadataViewModelAvatar:not(.ytc-avatar)"));
     schedule();
   }).observe(document.documentElement, {
     childList: true,
