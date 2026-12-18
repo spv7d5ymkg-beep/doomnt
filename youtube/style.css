@@ -12,8 +12,12 @@ ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
 ytd-reel-shelf-renderer,
 /* 頻道首頁的 Shorts 區塊：連外框一起藏，否則會剩一條和上下區塊分隔線疊在一起的線 */
 ytd-item-section-renderer:has(> #contents > ytd-reel-shelf-renderer),
-grid-shelf-view-model,
-ytd-rich-section-renderer:has(grid-shelf-view-model),
+/* 個人中心（/feed/you）的「媒體庫」（播放清單、喜歡的影片…）2026-12 起也用 grid-shelf-view-model，不能一起藏 */
+ytd-browse:not([page-subtype="you"]) grid-shelf-view-model,
+ytd-browse:not([page-subtype="you"]) ytd-rich-section-renderer:has(grid-shelf-view-model),
+ytd-search grid-shelf-view-model,
+grid-shelf-view-model:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
 
 /* 混在一般清單裡的單支 Shorts */
 ytd-rich-item-renderer:has(a[href^="/shorts/"]),

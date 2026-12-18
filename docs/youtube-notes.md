@@ -89,3 +89,8 @@
   （listify 限流成 150ms 一次，頁面忙時更久），出現時還把文字往右推。
 - moveAvatars 拆出來，在 MutationObserver 裡馬上搬還沒搬的（:not(.ytc-avatar)）。量到：換頁後頭像的位置第一格就在。
 - 剩下的：圖片網址是 YouTube 自己捲到才填（lazy load），換頁後 0.15～0.35 秒是空的圓。訂閱內容三頁慢慢捲過，沒有一個一直不出現。
+
+## 個人中心的「媒體庫」不見了（3.10.9，2026-12-18）
+- /feed/you 的播放清單區塊現在是 grid-shelf-view-model（標題＋篩選鈕＋三欄），和 Shorts 區塊同一種元件，被藏 Shorts 的規則一起藏掉。
+- 個人中心的 grid-shelf-view-model 不藏，除非裡面有 ytm-shorts-lockup-view-model。搜尋「cats」量過：Shorts 元件 45 個，看得到 0 個。
+- 這一區的影片數 YouTube 沒給（縮圖標籤只有圖示），所以不會顯示「N 部影片」；/feed/playlists 有。
