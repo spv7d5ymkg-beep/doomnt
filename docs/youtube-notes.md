@@ -94,3 +94,11 @@
 - /feed/you 的播放清單區塊現在是 grid-shelf-view-model（標題＋篩選鈕＋三欄），和 Shorts 區塊同一種元件，被藏 Shorts 的規則一起藏掉。
 - 個人中心的 grid-shelf-view-model 不藏，除非裡面有 ytm-shorts-lockup-view-model。搜尋「cats」量過：Shorts 元件 45 個，看得到 0 個。
 - 這一區的影片數 YouTube 沒給（縮圖標籤只有圖示），所以不會顯示「N 部影片」；/feed/playlists 有。
+
+## 頭像整頁不見：不再搬元素（3.10.10，2026-12-19）
+- 重現：在訂閱內容 → 首頁（或「你」）→ 再點訂閱內容，15 支影片的頭像全部不見，重新整理才回來。
+- 原因：YouTube 更新清單時重複使用同一列，重畫頻道名稱的文字，把 content.js 搬進去的頭像一起刪掉，也不會再生一個。
+  3.10.6 的 moveAvatars 沒解決這個，已拿掉。
+- 現在頭像留在原位，用 CSS 格線（`.ytLockupMetadataViewModelHost` display: grid、文字容器 display: contents）排到頻道名稱前面。
+  頻道頁（第一個欄位是觀看次數，有 aria-label）、搜尋結果（自帶頭像）、播放清單（疊圖）不放。
+- 量到：同樣的來回、往後翻頁、捲到底，頭像都在；和頻道名稱的垂直中心差 0px。

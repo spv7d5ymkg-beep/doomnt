@@ -280,12 +280,11 @@ ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer:has(ytd-rich-
 /* 「標題；頻道 • 觀看次數 • 時間 • 長度」。長度原本印在縮圖上，由 content.js 搬到文字列最後 */
 
 /* 縮圖、播放清單封面、章節縮圖（搜尋結果和播放頁的章節面板）；
-   清單裡的頻道頭像先藏起來，content.js 搬到頻道名稱前面後（.ytc-avatar）才顯示 */
+   清單裡的頻道頭像不在這裡藏：下面用 CSS 排到頻道名稱前面 */
 ytd-thumbnail,
 yt-thumbnail-view-model,
 yt-collection-thumbnail-view-model,
 .ytLockupViewModelContentImage,
-.ytLockupMetadataViewModelAvatar:not(.ytc-avatar),
 ytd-video-renderer ytd-expandable-metadata-renderer,
 ytd-playlist-header-renderer yt-img-shadow,
 ytd-hero-playlist-thumbnail-renderer,
@@ -551,13 +550,49 @@ ytd-notification-renderer yt-img-shadow {
   display: none !important;
 }
 /* 影片清單：頻道名稱左邊放頻道的小頭像
-   新版清單（訂閱內容、觀看記錄…）的頭像由 content.js 搬進頻道名稱；搜尋結果的頭像本來就在頻道名稱前面 */
-yt-lockup-view-model .ytContentMetadataViewModelMetadataText:has(> .ytc-avatar),
+   新版清單（訂閱內容、觀看記錄…）：頭像留在 YouTube 放的地方，用格線排到頻道名稱前面。不要把元素搬走：
+   YouTube 換頁時會重複使用同一列，重畫頻道名稱就把搬進去的頭像一起刪掉，而且不會再生一個（2026-12-19 量到整頁 15 支都沒頭像）。
+   搜尋結果的頭像本來就在頻道名稱前面；播放清單（疊圖）不放頭像 */
 ytd-video-renderer #channel-info {
   display: flex !important;
   align-items: center !important;
 }
-.ytc-avatar,
+.ytLockupMetadataViewModelHost:has(> .ytLockupMetadataViewModelAvatar) {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: start;
+}
+.ytLockupMetadataViewModelAvatar + .ytLockupMetadataViewModelTextContainer {
+  display: contents !important;
+}
+.ytLockupMetadataViewModelAvatar + .ytLockupMetadataViewModelTextContainer > * {
+  grid-column: 1 / 3;
+}
+.ytLockupMetadataViewModelAvatar + .ytLockupMetadataViewModelTextContainer > h3 {
+  grid-row: 1;
+}
+.ytLockupMetadataViewModelAvatar + .ytLockupMetadataViewModelTextContainer > .ytLockupMetadataViewModelMetadata {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+}
+/* 頻道名稱自己一列的清單（喜歡的影片）：第二列不要跟著縮排 */
+.ytLockupMetadataViewModelAvatar + .ytLockupMetadataViewModelTextContainer .ytContentMetadataViewModelMetadataRow ~ .ytContentMetadataViewModelMetadataRow {
+  margin-left: -24px;
+}
+/* 「⋮」跨兩列，不然會把頻道名稱那一列撐高（觀看記錄） */
+.ytLockupMetadataViewModelHost:has(> .ytLockupMetadataViewModelAvatar) > .ytLockupMetadataViewModelMenuButton {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  align-self: start;
+}
+.ytLockupMetadataViewModelHost > .ytLockupMetadataViewModelAvatar {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+}
+.ytLockupMetadataViewModelAvatar,
 ytd-video-renderer #channel-info #channel-thumbnail {
   flex: none;
   width: 18px !important;
@@ -565,12 +600,26 @@ ytd-video-renderer #channel-info #channel-thumbnail {
   margin: 0 6px 0 0 !important;
   padding: 0 !important;
 }
+.ytLockupMetadataViewModelHost > .ytLockupMetadataViewModelAvatar {
+  margin-top: 4px !important;
+}
+/* 只有一列文字：和那一列置中對齊（觀看記錄的列上下多了 8px，固定距離會偏高） */
+.ytLockupMetadataViewModelHost:not(:has(.ytContentMetadataViewModelMetadataRow ~ .ytContentMetadataViewModelMetadataRow)) > .ytLockupMetadataViewModelAvatar {
+  align-self: center;
+  margin-top: 2px !important;
+}
 /* YouTube 預設把清單裡的頭像藏起來（.ytLockupMetadataViewModelAvatar { display: none }），
    只有訂閱內容等地方另外打開；「個人中心」的觀看記錄、稍後觀看等區塊沒有打開，頭像不顯示也不會載入圖片 */
-.ytc-avatar {
+.ytLockupMetadataViewModelAvatar {
   display: inline-flex !important;
 }
-.ytc-avatar *,
+yt-lockup-view-model:has(yt-collection-thumbnail-view-model) .ytLockupMetadataViewModelAvatar,
+/* 頻道頁的清單沒有頻道名稱，第一個欄位就是觀看次數（有 aria-label）：不放頭像 */
+.ytLockupMetadataViewModelHost:has(.ytContentMetadataViewModelMetadataRow:first-child > .ytContentMetadataViewModelMetadataText:first-child[aria-label]) > .ytLockupMetadataViewModelAvatar,
+.ytLockupMetadataViewModelHost:has(.ytLockupMetadataViewModelMetadata yt-avatar-stack-view-model) > .ytLockupMetadataViewModelAvatar {
+  display: none !important;
+}
+.ytLockupMetadataViewModelAvatar *,
 ytd-video-renderer #channel-info #channel-thumbnail * {
   width: 18px !important;
   height: 18px !important;
@@ -579,17 +628,17 @@ ytd-video-renderer #channel-info #channel-thumbnail * {
   padding: 0 !important;
 }
 /* 合作影片（「和2」）：好幾個頻道的頭像疊在一起，縮成 18px 會擠到名稱；只留主頻道那一個（排在最後、疊在最上面） */
-.ytc-avatar .ytAvatarStackViewModelAvatars > * > :not(:last-child) {
+.ytLockupMetadataViewModelAvatar .ytAvatarStackViewModelAvatars > * > :not(:last-child) {
   display: none !important;
 }
-.ytc-avatar .ytAvatarStackViewModelAvatars > * > * {
+.ytLockupMetadataViewModelAvatar .ytAvatarStackViewModelAvatars > * > * {
   position: static !important;
   transform: none !important;
 }
 /* 正在直播的頻道：頭像底下的「直播」標籤縮成 18px 會擠成一團，連同頭像外的紅圈一起拿掉（改由列尾的紅底「直播」標示） */
-.ytc-avatar .ytSpecAvatarShapeLiveBadge,
+.ytLockupMetadataViewModelAvatar .ytSpecAvatarShapeLiveBadge,
 ytd-video-renderer #channel-thumbnail .ytSpecAvatarShapeLiveBadge,
-.ytc-avatar .ytSpecAvatarShapeLiveRing::after,
+.ytLockupMetadataViewModelAvatar .ytSpecAvatarShapeLiveRing::after,
 ytd-video-renderer #channel-thumbnail .ytSpecAvatarShapeLiveRing::after {
   display: none !important;
 }
