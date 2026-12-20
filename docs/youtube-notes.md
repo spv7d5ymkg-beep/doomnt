@@ -102,3 +102,10 @@
 - 現在頭像留在原位，用 CSS 格線（`.ytLockupMetadataViewModelHost` display: grid、文字容器 display: contents）排到頻道名稱前面。
   頻道頁（第一個欄位是觀看次數，有 aria-label）、搜尋結果（自帶頭像）、播放清單（疊圖）不放。
 - 量到：同樣的來回、往後翻頁、捲到底，頭像都在；和頻道名稱的垂直中心差 0px。
+
+## YouTube 改版：影片外框變成橫排 flex（3.10.11，2026-12-20）
+- `ytd-rich-item-renderer`（class 現在是 ytdRichItemRendererHost，裡面沒有 #content，直接是 yt-lockup-view-model）變成 display: flex、row，
+  用 ::before 畫的「更早」跑到標題左邊。`.ytc-first-earlier` 加 flex-direction: column。往後在這個元素上用 ::before/::after 要記得它是 flex。
+- 頻道首頁「為你推薦」多出沒有名稱的頭像（3.10.10 造成）：觀看次數前面有藏著的小圖示，:first-child 認不到；改成「第一個文字欄位有 aria-label」。
+- 合作影片的兩段名稱黏在一起（「Marques Brownleeand The Studio」）：中間補 4px。
+- 看過正常：訂閱內容（第 1、2 頁）、首頁、個人中心、觀看記錄、頻道首頁／影片／播放清單、搜尋、播放頁。

@@ -245,6 +245,8 @@ ytd-browse[page-subtype="subscriptions"] ytd-rich-item-renderer.ytc-last-today {
 /* 紅線用 ::after 畫成圓頭的長條（border 做不出圓角），「更早」放在 ::before */
 ytd-browse[page-subtype="subscriptions"] ytd-rich-item-renderer.ytc-first-earlier {
   position: relative;
+  /* 2026-12-20 起 YouTube 把每支影片的外框改成橫排的 flex，「更早」會跑到標題左邊；改回上下排 */
+  flex-direction: column !important;
 }
 ytd-browse[page-subtype="subscriptions"] ytd-rich-item-renderer.ytc-first-earlier::after {
   content: "";
@@ -614,8 +616,8 @@ ytd-video-renderer #channel-info #channel-thumbnail {
   display: inline-flex !important;
 }
 yt-lockup-view-model:has(yt-collection-thumbnail-view-model) .ytLockupMetadataViewModelAvatar,
-/* 頻道頁的清單沒有頻道名稱，第一個欄位就是觀看次數（有 aria-label）：不放頭像 */
-.ytLockupMetadataViewModelHost:has(.ytContentMetadataViewModelMetadataRow:first-child > .ytContentMetadataViewModelMetadataText:first-child[aria-label]) > .ytLockupMetadataViewModelAvatar,
+/* 頻道頁的清單沒有頻道名稱，第一個文字欄位就是觀看次數（有 aria-label，前面可能有藏著的小圖示）：不放頭像 */
+.ytLockupMetadataViewModelHost:has(.ytContentMetadataViewModelMetadataRow:first-child > .ytContentMetadataViewModelMetadataText[aria-label]:not(.ytContentMetadataViewModelMetadataText ~ *)) > .ytLockupMetadataViewModelAvatar,
 .ytLockupMetadataViewModelHost:has(.ytLockupMetadataViewModelMetadata yt-avatar-stack-view-model) > .ytLockupMetadataViewModelAvatar {
   display: none !important;
 }
@@ -634,6 +636,11 @@ ytd-video-renderer #channel-info #channel-thumbnail * {
 .ytLockupMetadataViewModelAvatar .ytAvatarStackViewModelAvatars > * > * {
   position: static !important;
   transform: none !important;
+}
+/* 合作影片的名稱分成兩段（「Marques Brownlee」「and The Studio」），中間的認證小勾勾藏起來後會黏在一起 */
+.ytContentMetadataViewModelMetadataText + .ytContentMetadataViewModelMetadataText,
+.ytContentMetadataViewModelMetadataText + .ytContentMetadataViewModelIcon + .ytContentMetadataViewModelMetadataText {
+  margin-left: 4px;
 }
 /* 正在直播的頻道：頭像底下的「直播」標籤縮成 18px 會擠成一團，連同頭像外的紅圈一起拿掉（改由列尾的紅底「直播」標示） */
 .ytLockupMetadataViewModelAvatar .ytSpecAvatarShapeLiveBadge,
