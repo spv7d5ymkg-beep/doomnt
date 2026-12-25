@@ -1339,6 +1339,9 @@
     // （2026-12-10 量到：漏了它，X 先量到多 620px，捲動時畫面跳走再跳回來）。頭像也是這種框，排除
     for (const m of art.querySelectorAll(MEDIA_SEL + ', a[href*="/photo/"], a[href*="/video/"], div[style*="padding-bottom"]')) {
       if (m.closest('[data-testid="card.wrapper"], [data-testid="Tweet-User-Avatar"], [data-testid^="UserAvatar"], [data-testid="tweetText"], [data-testid="User-Name"]')) continue;
+      // 小圖示也是這種框：貼文頁名字底下的「Commentary account」「Parody account」標籤前面的 13px 小圖（2026-12-25 使用者回報被當成圖片）
+      const w = m.getBoundingClientRect().width;
+      if (w && w < 48) continue;
       const box = mediaBox(m, art);
       if (seen.has(box)) continue;
       seen.add(box);
