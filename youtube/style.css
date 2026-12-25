@@ -215,15 +215,33 @@ ytd-search ytd-horizontal-card-list-renderer {
 .ytc-hidden {
   display: none !important;
 }
-ytd-guide-section-renderer:has(a[href="/feed/trending"]),
-ytd-guide-section-renderer:has(a[href="/feed/explore"]),
-ytd-guide-section-renderer:has(a[href^="/gaming"]),
-ytd-guide-section-renderer:has(a[href="/feed/storefront"]),
-ytd-guide-section-renderer:has(a[href="/podcasts"]),
+/* 不能用「區塊裡有探索連結就整區藏」：2026-12 起整個側邊欄只有一個區塊 */
+ytd-guide-entry-renderer:has(> a[href^="/feed/storefront"]),
+ytd-guide-entry-renderer:has(> a[href^="/gaming"]),
+ytd-guide-entry-renderer:has(> a[href="/podcasts"]),
+ytd-guide-entry-renderer:has(> a[href="/feed/charts"]),
+ytd-guide-entry-renderer:has(> a[href="/playables"]),
 ytd-guide-entry-renderer:has(a[href="/feed/trending"]),
 ytd-guide-entry-renderer:has(a[href="/feed/explore"]),
 ytd-mini-guide-entry-renderer:has(a[href="/feed/trending"]),
 ytd-mini-guide-entry-renderer:has(a[href="/feed/explore"]) {
+  display: none !important;
+}
+/* 縮小版側邊欄最下面的「⋯ 更多」（2026-12 新增）打開的選單裡也有探索項目（電影、音樂、直播、排行榜、遊戲、Podcast） */
+ytd-popup-container yt-list-item-view-model:has(
+    a[href^="/feed/trending"],
+    a[href^="/feed/explore"],
+    a[href^="/feed/storefront"],
+    a[href^="/feed/courses_destination"],
+    a[href="/feed/charts"],
+    a[href^="/gaming"],
+    a[href="/podcasts"],
+    a[href="/playables"],
+    a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],
+    a[href="/channel/UC4R8DWoMoI7CAwX8_LjQHig"],
+    a[href="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"],
+    a[href="/channel/UCEgdi0XIXXZ-qJOFPf4JSKw"]
+  ) {
   display: none !important;
 }
 

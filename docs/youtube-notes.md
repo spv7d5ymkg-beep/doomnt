@@ -109,3 +109,11 @@
 - 頻道首頁「為你推薦」多出沒有名稱的頭像（3.10.10 造成）：觀看次數前面有藏著的小圖示，:first-child 認不到；改成「第一個文字欄位有 aria-label」。
 - 合作影片的兩段名稱黏在一起（「Marques Brownleeand The Studio」）：中間補 4px。
 - 看過正常：訂閱內容（第 1、2 頁）、首頁、個人中心、觀看記錄、頻道首頁／影片／播放清單、搜尋、播放頁。
+
+## 側邊欄改版：整個併成一個區塊（3.10.13，2026-12-25）
+- 展開的側邊欄現在只有一個 ytd-guide-section-renderer：首頁、Shorts、你（觀看記錄、播放清單、稍後觀看）、訂閱的頻道、
+  「⋯ 更多」（Premium、Music、Kids、Labs，加上電影、音樂、直播、排行榜 /feed/charts、遊戲、Podcast、Playables、會員）。
+  舊的做法「區塊裡有探索連結就整區藏」把整個側邊欄藏光，只剩 Terms／Privacy。
+- 現在：區塊裡全是探索連結才整區藏，不然只藏探索的那幾項（ytd-guide-entry-renderer）。
+- 縮小版側邊欄（左邊那一排圖示，YouTube 拿掉了文字）多了「⋯ 更多」，點了是 ytd-popup-container 裡的 yt-list-item-view-model 選單：
+  探索項目用 CSS 藏。

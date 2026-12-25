@@ -63,21 +63,28 @@
 
   // ---------- 側邊欄探索區（用 JS 判斷，不只靠 CSS :has） ----------
   // 首次載入時 Chrome 不一定會重新套用 :has()，所以每次檢查都直接標記
-  const EXPLORE_PATH_RE = /^\/(feed\/(trending|explore|storefront|courses_destination)|gaming|podcasts|channel\/(UC-9-kyTW8ZkZNDHQJ6FgpwQ|UC4R8DWoMoI7CAwX8_LjQHig|UCYfdidRxbB8Qhf0Nx7ioOYw|UCEgdi0XIXXZ-qJOFPf4JSKw))(\/|$)/;
+  const EXPLORE_PATH_RE = /^\/(feed\/(trending|explore|storefront|courses_destination|charts)|gaming|podcasts|playables|channel\/(UC-9-kyTW8ZkZNDHQJ6FgpwQ|UC4R8DWoMoI7CAwX8_LjQHig|UCYfdidRxbB8Qhf0Nx7ioOYw|UCEgdi0XIXXZ-qJOFPf4JSKw))(\/|$)/;
   const EXPLORE_TITLE_RE = /^(探索|Explore)$/;
 
+  const isExploreLink = (a) => a.hostname === location.hostname && EXPLORE_PATH_RE.test(a.pathname);
   function isExploreSection(sec) {
     const title = sec.querySelector("#guide-section-title");
     if (title && EXPLORE_TITLE_RE.test(title.textContent.trim())) return true;
-    for (const a of sec.querySelectorAll("a[href]")) {
-      if (a.hostname === location.hostname && EXPLORE_PATH_RE.test(a.pathname)) return true;
-    }
-    return false;
+    const links = [...sec.querySelectorAll("a[href]")];
+    return links.length > 0 && links.every(isExploreLink);
   }
 
+  // 2026-12 起 YouTube 把整個側邊欄併成一個區塊（首頁、你、訂閱的頻道、「更多」裡的探索項目都在一起），
+  // 整區藏起來會變成空白側邊欄（2026-12-25 使用者回報）：區塊全是探索才整區藏，其他只藏探索的那幾項
   function hideGuideExplore() {
     for (const sec of document.querySelectorAll("ytd-guide-section-renderer")) {
-      setClass(sec, "ytc-hidden", isExploreSection(sec));
+      const all = isExploreSection(sec);
+      setClass(sec, "ytc-hidden", all);
+      if (all) continue;
+      for (const entry of sec.querySelectorAll("ytd-guide-entry-renderer")) {
+        const a = entry.querySelector("a[href]");
+        setClass(entry, "ytc-hidden", !!a && isExploreLink(a));
+      }
     }
   }
 
