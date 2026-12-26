@@ -158,7 +158,10 @@ html.igc-grid {
 html.igc-grid:not(.igc-grid-ready) #igc-grid {
   visibility: hidden !important;
 }
-html.igc-grid main {
+html.igc-grid main,
+/* 下面的頁尾連結（Meta、About、Blog…）也藏：從限時動態剛切過來時 main 還很矮，頁尾會露在載入動畫下面 1～3 秒（2026-12-26 量到） */
+html.igc-grid main ~ footer,
+html.igc-grid footer[role="contentinfo"] {
   visibility: hidden !important;
 }
 /* 左側選單外面幾層 Instagram 區塊的 z-index: 0 拿掉（見 content.js 的 placeGrid），
