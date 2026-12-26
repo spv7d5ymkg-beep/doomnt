@@ -374,6 +374,12 @@ html.igc-stories-only:not(.igc-stories-ready) main,
 html.igc-stories-only:not(.igc-stories-ready) main ~ footer {
   visibility: hidden !important;
 }
+/* 離開首頁（限時動態）時網址先變、igc-stories-only 先拿掉，舊的首頁 <main> 還會多留 0.3～1 秒：
+   這段期間原本那一列限時動態和動態貼文會露出來（2026-12-26 使用者回報：限時動態 → 訊息、→ 貼文）。
+   有限時動態列的 <main> 只會是首頁的，不在限時動態模式就整個藏起來（貼文模式本來就藏 main） */
+html:not(.igc-stories-only) main:has([data-igc-tray]) {
+  visibility: hidden !important;
+}
 html.igc-stories-only [data-igc-tray] {
   height: 0 !important;
   min-height: 0 !important;
